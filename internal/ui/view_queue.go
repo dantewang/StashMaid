@@ -1,0 +1,152 @@
+package ui
+
+import (
+	"fmt"
+	"stashmaid/internal/model"
+	"strings"
+
+	mui "github.com/egoist/mygo/ui"
+)
+
+func renderQueueView(c *mui.Context, s *model.AppState) {
+	_, winH := c.Size()
+
+	centeredStage(c, winH, func() {
+		mui.Row(c).FillWidth().Justify(mui.SpaceBetween).AlignItems(mui.Center).Padding(0, 0, 20, 0).Children(func() {
+			mui.Text(c, fmt.Sprintf("02 // 队列任务 (%d)", len(s.Tasks))).FontSize(13).Bold().TextColor(ColDarkMuted)
+			DarkButton(c, "清除已完成", HeightCtrl, "移除已完成和已取消的任务卡片", func() {
+				if s.Handlers.OnClearDone != nil {
+					s.Handlers.OnClearDone()
+					return
+				}
+				kept := s.Tasks[:0]
+				for _, t := range s.Tasks {
+					if t.Status != model.TaskDone {
+						kept = append(kept, t)
+					}
+				}
+				s.Tasks = kept
+			})
+		})
+
+		if len(s.Tasks) == 0 {
+			NotchCard(c, false, func() {
+				mui.Text(c, "队列为空").FontSize(22).Bold().TextColor(ColBlack)
+			}, func() {
+				mui.Text(c, "从 01 抓取提交任务后在此显示").FontSize(12).TextColor(ColLightMuted)
+			}, "前往抓取 ->", "", func() {
+				s.ActiveView = model.ViewCapture
+			})
+			return
+		}
+
+		mui.Column(c).FillWidth().Gap(20).Children(func() {
+			for _, task := range s.Tasks {
+				t := task
+				isDone := t.Status == model.TaskDone
+				engBg, engFg := engineColors(t.Engine)
+
+				statusText := strings.ToUpper(string(t.Status))
+				if isDone {
+					statusText = "COMPLETE"
+				} else if t.Status == model.TaskRunning {
+					statusText = "TRANSFERRING"
+				}
+
+				btnLabel := "暂停任务"
+				switch t.Status {
+				case model.TaskPaused, model.TaskFailed:
+					btnLabel = "重新运行 ↻"
+				case model.TaskDone:
+					btnLabel = "打开目录 ↗"
+				}
+
+				NotchCard(c, isDone, func() {
+					mui.Row(c).FillWidth().Justify(mui.SpaceBetween).AlignItems(mui.Center).Children(func() {
+						mui.Row(c).Gap(10).AlignItems(mui.Center).Children(func() {
+							mui.Row(c).Padding(4, 10).Background(engBg).Children(func() {
+								mui.Text(c, string(t.Engine)).FontSize(11).Bold().TextColor(engFg)
+							})
+							lblColor := ColLightMuted
+							if isDone {
+								lblColor = ColBlack
+							}
+							mui.Text(c, statusText).FontSize(11).Bold().TextColor(lblColor)
+						})
+						mui.Text(c, fmt.Sprintf("%.0f%%", t.Progress)).FontSize(18).Bold().TextColor(ColBlack)
+					})
+
+					mui.Box(c).Height(8)
+					mui.Text(c, t.Title).FontSize(20).Bold().TextColor(ColBlack).MaxLines(1).Ellipsis("...")
+					mui.Box(c).Height(10)
+
+					// Flat Marathon progress bar
+					trackBg := ColLightCtrl
+					fillCol := engBg
+					if isDone {
+						trackBg = ColAlpha08
+						fillCol = ColBlack
+					}
+					pct := float32(t.Progress)
+					if pct < 0 {
+						pct = 0
+					}
+					if pct > 100 {
+						pct = 100
+					}
+					mui.Row(c).FillWidth().Height(8).Background(trackBg).Children(func() {
+						mui.Box(c).WidthPercent(pct).FillHeight().Background(fillCol)
+					})
+
+					if t.ShowLogs && len(t.Logs) > 0 {
+						mui.Box(c).Height(10)
+						mui.Column(c).FillWidth().Padding(10, 12).Background(ColBlack).Gap(2).Children(func() {
+							start := 0
+							if len(t.Logs) > 6 {
+								start = len(t.Logs) - 6
+							}
+							for _, line := range t.Logs[start:] {
+								mui.Text(c, line).FontSize(11).TextColor(ColWhiteOff).MaxLines(1).Ellipsis("...")
+							}
+						})
+					}
+				}, func() {
+					footCol := ColLightMuted
+					if isDone {
+						footCol = ColBlack
+					}
+					mui.Row(c).FillWidth().Justify(mui.SpaceBetween).AlignItems(mui.Center).Children(func() {
+						mui.Row(c).Gap(16).AlignItems(mui.Center).Children(func() {
+							mui.Text(c, t.Batch).FontSize(12).Bold().TextColor(footCol)
+							mui.Text(c, "SPEED: "+t.Speed).FontSize(12).TextColor(footCol)
+							mui.Text(c, "ETA: "+t.ETA).FontSize(12).TextColor(footCol)
+						})
+						logLabel := "日志 ▾"
+						if t.ShowLogs {
+							logLabel = "日志 ▴"
+						}
+						LightButton(c, logLabel, 34, "展开/收起 CLI 实时输出", func() {
+							t.ShowLogs = !t.ShowLogs
+						})
+					})
+				}, btnLabel, "", func() {
+					if isDone {
+						if s.Handlers.OnOpenDir != nil {
+							s.Handlers.OnOpenDir(t.OutDir)
+						}
+						return
+					}
+					if s.Handlers.OnToggleTask != nil {
+						s.Handlers.OnToggleTask(t.ID)
+						return
+					}
+					if t.Status == model.TaskRunning {
+						t.Status = model.TaskPaused
+					} else {
+						t.Status = model.TaskRunning
+					}
+				})
+			}
+		})
+	})
+}
