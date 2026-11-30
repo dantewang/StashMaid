@@ -14,6 +14,7 @@ StashMaid
 coverage.*
 
 # Runtime & user data
+data/
 *.db
 *.sqlite
 *.sqlite3

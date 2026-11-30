@@ -145,6 +145,7 @@ type Settings struct {
 	DefaultCookies string `json:"default_cookies"`
 	DefaultProxy   string `json:"default_proxy"`
 	MaxConcurrent  int    `json:"max_concurrent"`
+	CloseToTray    bool   `json:"close_to_tray"`
 }
 
 // Handlers connects UI interactions to backend services.
@@ -266,6 +267,7 @@ func NewDefaultState() *AppState {
 			DefaultCookies: "chrome",
 			DefaultProxy:   "",
 			MaxConcurrent:  2,
+			CloseToTray:    true,
 		},
 	}
 	return s

@@ -15,11 +15,11 @@ type PersistedConfig struct {
 }
 
 func DefaultConfigPath() (string, error) {
-	dir, err := os.UserConfigDir()
+	exe, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "StashMaid", "config.json"), nil
+	return filepath.Join(filepath.Dir(exe), "data", "config.json"), nil
 }
 
 func Load(path string, state *model.AppState) error {

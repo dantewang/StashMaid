@@ -100,8 +100,14 @@ func renderSettingsView(c *mui.Context, s *model.AppState) {
 						})
 					})
 				})
+				mui.Box(c).Height(10)
+				mui.Row(c).FillWidth().Children(func() {
+					LightToggle(c, "关闭时最小化到托盘", s.Settings.CloseToTray, HeightCtrl, "点击窗口关闭按钮时隐藏到系统托盘，从托盘菜单可彻底退出", func() {
+						s.Settings.CloseToTray = !s.Settings.CloseToTray
+					})
+				})
 			}, func() {
-				mui.Text(c, "配置保存至 %APPDATA%\\StashMaid\\config.json").FontSize(12).TextColor(ColLightMuted)
+				mui.Text(c, "配置保存至程序目录 data\\config.json").FontSize(12).TextColor(ColLightMuted)
 			}, "保存配置 ✓", "持久化当前设置到本机", func() {
 				if s.Handlers.OnSaveSettings != nil {
 					s.Handlers.OnSaveSettings()

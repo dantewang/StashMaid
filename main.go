@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"log"
 	"stashmaid/internal/engine"
@@ -13,6 +14,9 @@ import (
 	"github.com/egoist/mygo"
 	mui "github.com/egoist/mygo/ui"
 )
+
+//go:embed resources/icon.png
+var appIconPNG []byte
 
 func main() {
 	state := model.NewDefaultState()
@@ -166,6 +170,50 @@ func main() {
 			Content: mui.View(func(c *mui.Context) {
 				ui.RenderApp(c, state)
 			}),
+		})
+
+		quitting := false
+		var tray *mygo.Tray
+		trayMenu := mygo.NewMenu([]*mygo.MenuItem{
+			{
+				Label: "显示主窗口",
+				Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
+					if win != nil {
+						win.Show()
+					}
+				},
+			},
+			mygo.Separator(),
+			{
+				Label: "退出 StashMaid",
+				Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
+					quitting = true
+					if tray != nil {
+						tray.Destroy()
+					}
+					mygo.App.Quit()
+				},
+			},
+		})
+		if t, err := mygo.NewTray(mygo.TrayOptions{
+			ID:      "stashmaid",
+			Icon:    appIconPNG,
+			ToolTip: "StashMaid",
+			Menu:    trayMenu,
+		}); err == nil {
+			tray = t
+			tray.OnClick(func() {
+				if win != nil {
+					win.Show()
+				}
+			})
+		}
+
+		win.OnClose(func(e *mygo.CloseEvent) {
+			if !quitting && state.Settings.CloseToTray {
+				e.PreventDefault()
+				win.Hide()
+			}
 		})
 
 		settingsCopy := state.Settings
