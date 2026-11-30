@@ -1,9 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"log"
+	"stashmaid/internal/engine"
 	"stashmaid/internal/model"
+	"stashmaid/internal/storage"
 	"stashmaid/internal/ui"
+	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	mui "github.com/egoist/mygo/ui"
@@ -11,9 +16,141 @@ import (
 
 func main() {
 	state := model.NewDefaultState()
+	cfgPath, _ := storage.DefaultConfigPath()
+	if cfgPath != "" {
+		_ = storage.Load(cfgPath, state)
+	}
+	state.Capture.Cookies = state.Settings.DefaultCookies
+	state.Capture.Proxy = state.Settings.DefaultProxy
+	refreshCaptureRoute(state, state.Capture.URL, false)
+	refreshSyncCounts(state)
+
+	var win *mygo.Window
+	var runner *engine.Runner
+
+	updateUI := func(fn func()) {
+		if win == nil {
+			fn()
+			return
+		}
+		win.Update(fn)
+	}
+	saveCfg := func() {
+		if cfgPath != "" {
+			_ = storage.Save(cfgPath, state)
+		}
+	}
+
+	runner = engine.NewRunner(state, updateUI, saveCfg)
+
+	state.Handlers = model.Handlers{
+		BuildCLIPreview:  engine.FormatCLIPreview,
+		BuildPathPreview: engine.ResolvePathPreview,
+		OnURLChanged: func(raw string) {
+			refreshCaptureRoute(state, raw, true)
+		},
+		OnExecute: func() {
+			rawURL := strings.TrimSpace(state.Capture.URL)
+			if rawURL == "" {
+				return
+			}
+			route := engine.RouteURL(rawURL)
+			sourceKey := state.Capture.SourceKey
+			if sourceKey == "" {
+				sourceKey = route.SourceKey
+			}
+			bin, args := engine.BuildCommand(state, rawURL, state.Capture.Engine, sourceKey)
+			archPath := ""
+			if state.Capture.ArchiveEnabled {
+				archPath = engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, state.Capture.Engine, sourceKey)
+			}
+
+			task := &model.TaskItem{
+				ID:       fmt.Sprintf("t-%d", time.Now().UnixNano()),
+				Title:    route.Label,
+				URL:      rawURL,
+				Engine:   state.Capture.Engine,
+				Status:   model.TaskQueued,
+				Progress: 0,
+				Speed:    "-",
+				ETA:      "排队中",
+				Batch:    "准备中",
+				OutDir:   state.Settings.DownloadDir,
+			}
+			state.Tasks = append([]*model.TaskItem{task}, state.Tasks...)
+
+			addHistory(state, route.Label, rawURL)
+			syncID := upsertSyncSource(state, route, state.Capture.Engine, sourceKey)
+			state.ActiveView = model.ViewQueue
+			saveCfg()
+
+			runner.Enqueue(task, bin, args, archPath, syncID)
+		},
+		OnToggleTask: func(id string) {
+			for _, t := range state.Tasks {
+				if t.ID != id {
+					continue
+				}
+				if t.Status == model.TaskRunning || t.Status == model.TaskQueued {
+					runner.Cancel(t.ID)
+					return
+				}
+				if t.Status == model.TaskPaused || t.Status == model.TaskFailed {
+					route := engine.RouteURL(t.URL)
+					bin, args := engine.BuildCommand(state, t.URL, t.Engine, route.SourceKey)
+					archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, t.Engine, route.SourceKey)
+					t.Status = model.TaskQueued
+					t.Progress = 0
+					t.ETA = "排队中"
+					runner.Enqueue(t, bin, args, archPath, "")
+				}
+				return
+			}
+		},
+		OnClearDone: func() {
+			kept := state.Tasks[:0]
+			for _, t := range state.Tasks {
+				if t.Status != model.TaskDone {
+					kept = append(kept, t)
+				}
+			}
+			state.Tasks = kept
+		},
+		OnOpenDir: func(dir string) {
+			if strings.TrimSpace(dir) == "" {
+				dir = state.Settings.DownloadDir
+			}
+			engine.OpenDir(dir)
+		},
+		OnSyncSource: func(id string) {
+			startSyncForID(state, runner, id)
+		},
+		OnSyncAll: func() {
+			for _, src := range state.Syncs {
+				if !src.Checking {
+					startSyncForID(state, runner, src.ID)
+				}
+			}
+		},
+		OnDetectBins: func() {
+			state.StatusMsg = "正在检测本机命令行..."
+			settingsCopy := state.Settings
+			go func() {
+				bins := engine.DetectBinaries(settingsCopy)
+				updateUI(func() {
+					state.Binaries = bins
+					state.StatusMsg = "本机引擎检测完成"
+				})
+			}()
+		},
+		OnSaveSettings: func() {
+			saveCfg()
+			state.StatusMsg = "配置已保存"
+		},
+	}
 
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{
+		win = mygo.NewWindow(mygo.WindowOptions{
 			Title:     "StashMaid",
 			Width:     1280,
 			Height:    840,
@@ -23,9 +160,113 @@ func main() {
 				ui.RenderApp(c, state)
 			}),
 		})
+
+		settingsCopy := state.Settings
+		go func() {
+			bins := engine.DetectBinaries(settingsCopy)
+			updateUI(func() {
+				state.Binaries = bins
+			})
+		}()
 	})
 
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func refreshCaptureRoute(state *model.AppState, raw string, autoSelectPreset bool) {
+	res := engine.RouteURL(raw)
+	state.Capture.DualSupported = res.DualSupported
+	state.Capture.SourceKey = res.SourceKey
+	if autoSelectPreset || !state.Capture.Modified {
+		state.Capture.Engine = res.Engine
+		if res.Engine == model.EngineGalleryDL {
+			state.Capture.ActivePreset = "p3"
+		} else {
+			state.Capture.ActivePreset = "p1"
+		}
+	}
+	archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, state.Capture.Engine, res.SourceKey)
+	state.Capture.ArchiveCount = engine.CountArchive(archPath, state.Capture.Engine)
+}
+
+func refreshSyncCounts(state *model.AppState) {
+	for _, src := range state.Syncs {
+		archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, "source", src.Engine, src.SourceKey)
+		if n := engine.CountArchive(archPath, src.Engine); n > 0 {
+			src.Archived = n
+		}
+	}
+}
+
+func startSyncForID(state *model.AppState, runner *engine.Runner, id string) {
+	for _, src := range state.Syncs {
+		if src.ID != id || src.Checking {
+			continue
+		}
+		src.Checking = true
+		savedArch := state.Capture.ArchiveEnabled
+		savedScope := state.Capture.ArchiveScope
+		state.Capture.ArchiveEnabled = true
+		state.Capture.ArchiveScope = "source"
+		bin, args := engine.BuildCommand(state, src.URL, src.Engine, src.SourceKey)
+		state.Capture.ArchiveEnabled = savedArch
+		state.Capture.ArchiveScope = savedScope
+
+		archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, "source", src.Engine, src.SourceKey)
+		task := &model.TaskItem{
+			ID:       fmt.Sprintf("sync-%d", time.Now().UnixNano()),
+			Title:    src.Name + " (增量同步)",
+			URL:      src.URL,
+			Engine:   src.Engine,
+			Status:   model.TaskQueued,
+			Progress: 0,
+			Speed:    "-",
+			ETA:      "检查新增",
+			Batch:    "增量扫描",
+			OutDir:   state.Settings.DownloadDir,
+		}
+		state.Tasks = append([]*model.TaskItem{task}, state.Tasks...)
+		runner.Enqueue(task, bin, args, archPath, src.ID)
+		return
+	}
+}
+
+func addHistory(state *model.AppState, title, rawURL string) {
+	entry := model.HistoryEntry{
+		Title: title,
+		URL:   rawURL,
+		Time:  time.Now().Format("01/02 15:04"),
+	}
+	out := []model.HistoryEntry{entry}
+	for _, h := range state.History {
+		if h.URL != rawURL && len(out) < 20 {
+			out = append(out, h)
+		}
+	}
+	state.History = out
+}
+
+func upsertSyncSource(state *model.AppState, route engine.RouteResult, eng model.EngineKind, sourceKey string) string {
+	for _, src := range state.Syncs {
+		if src.URL == state.Capture.URL || (sourceKey != "" && src.SourceKey == sourceKey && src.Engine == eng) {
+			return src.ID
+		}
+	}
+	if !state.Capture.PinToSync {
+		return ""
+	}
+	id := fmt.Sprintf("s-%d", time.Now().UnixNano())
+	state.Syncs = append([]*model.SyncSource{{
+		ID:        id,
+		Name:      route.Label,
+		URL:       state.Capture.URL,
+		Engine:    eng,
+		SourceKey: sourceKey,
+		Archived:  state.Capture.ArchiveCount,
+		LastSync:  "同步中",
+		TargetDir: sourceKey,
+	}}, state.Syncs...)
+	return id
 }
