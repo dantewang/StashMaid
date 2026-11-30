@@ -1,0 +1,27 @@
+# Reference repositories (cloned locally for design/implementation reference)
+references/
+
+# Build outputs
+*.exe
+bin/
+dist/
+build/
+StashMaid
+
+# Go build & test artifacts
+*.test
+*.out
+coverage.*
+
+# Runtime & user data
+*.db
+*.sqlite
+*.sqlite3
+archive.txt
+.env
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
