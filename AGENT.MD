@@ -40,8 +40,10 @@ references/              # Ignored local reference clones (yt-dlp, gallery-dl, y
 ```powershell
 go test ./...
 go build ./...
+go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -skip-installer
 ```
 
+- Always pass `-skip-installer` when running `mygo build` on Windows: ship only the portable `StashMaid.exe` and do **not** generate the NSIS `stashmaid-setup-*.exe` installer.
 - Default branch is `master`.
 - Commit cleanly at logical milestones.
 - Keep `references/` and runtime/database outputs ignored via `.gitignore`.
