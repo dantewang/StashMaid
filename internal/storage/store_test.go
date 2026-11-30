@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"os"
 	"path/filepath"
 	"stashmaid/internal/model"
 	"strings"
@@ -15,6 +16,22 @@ func TestDefaultConfigPathIsBesideExecutable(t *testing.T) {
 	wantSuffix := filepath.Join("data", "config.json")
 	if !strings.HasSuffix(p, wantSuffix) {
 		t.Fatalf("DefaultConfigPath() = %q, want suffix %q", p, wantSuffix)
+	}
+}
+
+func TestFirstLaunchCreatesConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "data", "config.json")
+
+	s := model.NewDefaultState()
+	if err := Load(path, s); !os.IsNotExist(err) {
+		t.Fatalf("expected os.IsNotExist for missing config, got %v", err)
+	}
+	if err := Save(path, s); err != nil {
+		t.Fatalf("Save failed: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("expected config file at %q: %v", path, err)
 	}
 }
 

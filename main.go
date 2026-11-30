@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"os"
 	"stashmaid/internal/engine"
 	"stashmaid/internal/model"
 	"stashmaid/internal/storage"
@@ -22,7 +23,9 @@ func main() {
 	state := model.NewDefaultState()
 	cfgPath, _ := storage.DefaultConfigPath()
 	if cfgPath != "" {
-		_ = storage.Load(cfgPath, state)
+		if err := storage.Load(cfgPath, state); os.IsNotExist(err) {
+			_ = storage.Save(cfgPath, state)
+		}
 	}
 	state.Capture.Cookies = state.Settings.DefaultCookies
 	state.Capture.Proxy = state.Settings.DefaultProxy

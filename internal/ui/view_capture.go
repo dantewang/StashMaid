@@ -139,27 +139,18 @@ func renderCaptureView(c *mui.Context, s *model.AppState) {
 			renderInlineParamsCard(c, s)
 		}
 
-		// 40px Utility Row (Samples + History)
+		// 40px Utility Row (Clipboard Paste + History)
 		mui.Row(c).FillWidth().Padding(18, 0, 0, 0).Justify(mui.SpaceBetween).AlignItems(mui.Center).Gap(10).Wrap().Children(func() {
-			mui.Row(c).AlignItems(mui.Center).Gap(8).Wrap().Children(func() {
-				mui.Text(c, "TEST //").FontSize(12).Bold().TextColor(ColDarkMuted)
-				samples := []struct {
-					label string
-					url   string
-					tip   string
-				}{
-					{"YT VIDEO", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "单引擎自动路由至 yt-dlp"},
-					{"PIXIV USER", "https://www.pixiv.net/users/12345678", "单引擎自动路由至 gallery-dl"},
-					{"X / MEDIA", "https://x.com/baboratory/media", "双引擎兼容站点"},
-					{"BILIBILI", "https://www.bilibili.com/video/BV1xx411c7mD", "双引擎兼容站点"},
+			DarkButton(c, "从剪贴板粘贴", HeightMicro, "读取剪贴板中的 URL 并自动识别引擎", func() {
+				clip := strings.TrimSpace(c.ReadClipboard())
+				if clip == "" {
+					s.StatusMsg = "剪贴板为空"
+					return
 				}
-				for _, sp := range samples {
-					DarkToggle(c, sp.label, s.Capture.URL == sp.url, HeightMicro, sp.tip, func() {
-						s.Capture.URL = sp.url
-						if s.Handlers.OnURLChanged != nil {
-							s.Handlers.OnURLChanged(sp.url)
-						}
-					})
+				s.Capture.URL = clip
+				s.StatusMsg = ""
+				if s.Handlers.OnURLChanged != nil {
+					s.Handlers.OnURLChanged(clip)
 				}
 			})
 
@@ -450,6 +441,11 @@ func renderHistoryOverlay(c *mui.Context, s *model.AppState) {
 					})
 					mui.Scroll(c).Grow(1).FillWidth().Children(func() {
 						mui.Column(c).FillWidth().Children(func() {
+							if len(s.History) == 0 {
+								mui.Row(c).FillWidth().Padding(24, 24).Children(func() {
+									mui.Text(c, "暂无历史记录").FontSize(13).TextColor(ColLightMuted)
+								})
+							}
 							for _, h := range s.History {
 								entry := h
 								btn := mui.ButtonBase(c).FillWidth().Padding(14, 24).BorderWidth(0, 0, 1, 0).BorderColor(ColLightLine)

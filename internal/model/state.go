@@ -2,6 +2,8 @@ package model
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 )
 
@@ -206,14 +208,20 @@ func NewDefaultState() *AppState {
 		},
 	}
 
+	downloadDir := filepath.Join(".", "Downloads", "StashMaid")
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		downloadDir = filepath.Join(home, "Downloads", "StashMaid")
+	}
+	archiveDir := filepath.Join(downloadDir, ".archives")
+
 	s := &AppState{
 		ActiveView: ViewCapture,
 		Capture: CaptureState{
-			URL:            "https://www.pixiv.net/users/12345678",
-			Engine:         EngineGalleryDL,
+			URL:            "",
+			Engine:         EngineYTDLP,
 			DualSupported:  false,
-			SourceKey:      "pixiv_user_12345678",
-			ActivePreset:   "p3",
+			SourceKey:      "",
+			ActivePreset:   "p1",
 			ArchiveEnabled: true,
 			ArchiveCount:   0,
 			ArchiveScope:   "source",
@@ -233,24 +241,9 @@ func NewDefaultState() *AppState {
 			Proxy:          "",
 		},
 		Presets: presets,
-		Tasks: []*TaskItem{
-			{
-				ID: "demo-1", Title: "Pixiv · 画师 #12345678 (增量续下载)",
-				URL: "https://www.pixiv.net/users/12345678", Engine: EngineGalleryDL,
-				Status: TaskDone, Progress: 100, Speed: "-", ETA: "完成", Batch: "8/8 · 跳过 412 项",
-				Logs: []string{"[gallery-dl] archive ready"},
-			},
-		},
-		Syncs: []*SyncSource{
-			{ID: "s1", Name: "Pixiv · 画师 #12345678", URL: "https://www.pixiv.net/users/12345678", Engine: EngineGalleryDL, SourceKey: "pixiv_user_12345678", Archived: 0, LastSync: "未同步", TargetDir: "pixiv"},
-			{ID: "s2", Name: "YouTube · Kurzgesagt", URL: "https://www.youtube.com/@kurzgesagt", Engine: EngineYTDLP, SourceKey: "yt_kurzgesagt", Archived: 0, LastSync: "未同步", TargetDir: "YouTube"},
-			{ID: "s3", Name: "X · @baboratory/media", URL: "https://x.com/baboratory/media", Engine: EngineGalleryDL, SourceKey: "x_baboratory", Archived: 0, LastSync: "未同步", TargetDir: "twitter"},
-		},
-		History: []HistoryEntry{
-			{Title: "Pixiv · 画师 #12345678", URL: "https://www.pixiv.net/users/12345678", Time: "示例"},
-			{Title: "X · @baboratory/media", URL: "https://x.com/baboratory/media", Time: "示例"},
-			{Title: "YouTube · 示例视频", URL: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", Time: "示例"},
-		},
+		Tasks:   []*TaskItem{},
+		Syncs:   []*SyncSource{},
+		History: []HistoryEntry{},
 		Binaries: map[string]BinaryInfo{
 			"yt-dlp":     {Name: "yt-dlp", Path: "yt-dlp", Version: "检测中..."},
 			"gallery-dl": {Name: "gallery-dl", Path: "gallery-dl", Version: "检测中..."},
@@ -262,8 +255,8 @@ func NewDefaultState() *AppState {
 			GalleryDLPath:  "gallery-dl",
 			FFmpegPath:     "ffmpeg",
 			DenoPath:       "deno",
-			DownloadDir:    `D:\Downloads\StashMaid`,
-			ArchiveDir:     `D:\Downloads\StashMaid\.archives`,
+			DownloadDir:    downloadDir,
+			ArchiveDir:     archiveDir,
 			DefaultCookies: "chrome",
 			DefaultProxy:   "",
 			MaxConcurrent:  2,

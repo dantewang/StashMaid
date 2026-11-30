@@ -66,19 +66,29 @@ func TestSnapshotViews(t *testing.T) {
 	s.Binaries["gallery-dl"] = model.BinaryInfo{Name: "gallery-dl", Path: "gallery-dl", Version: "1.32.21", Found: true}
 	s.Binaries["ffmpeg"] = model.BinaryInfo{Name: "ffmpeg", Path: "ffmpeg", Version: "9.1", Found: true}
 	s.Binaries["deno"] = model.BinaryInfo{Name: "deno", Path: "deno", Version: "2.9.8", Found: true}
+	s.Capture.URL = "https://www.pixiv.net/users/12345678"
+	s.Capture.Engine = model.EngineGalleryDL
+	s.Capture.ActivePreset = "p3"
 	s.Capture.ArchiveCount = 412
-	s.Tasks = append([]*model.TaskItem{{
-		ID: "run-1", Title: "YouTube · 4K 纪录片合集",
-		URL: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", Engine: model.EngineYTDLP,
-		Status: model.TaskRunning, Progress: 41, Speed: "18.2 MB/s", ETA: "01:08", Batch: "3/7 · 跳过 12 项",
-	}}, s.Tasks...)
-	s.Syncs[0].Archived = 412
-	s.Syncs[0].LastSync = "3 天前"
-	s.Syncs[0].Updated = true
-	s.Syncs[1].Archived = 186
-	s.Syncs[1].LastSync = "2 周前"
-	s.Syncs[2].Archived = 95
-	s.Syncs[2].LastSync = "1 月前"
+	s.Tasks = []*model.TaskItem{
+		{
+			ID: "run-1", Title: "YouTube · 4K 纪录片合集",
+			URL: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", Engine: model.EngineYTDLP,
+			Status: model.TaskRunning, Progress: 41, Speed: "18.2 MB/s", ETA: "01:08", Batch: "3/7 · 跳过 12 项",
+		},
+		{
+			ID: "done-1", Title: "Pixiv · 画师 #12345678",
+			URL: "https://www.pixiv.net/users/12345678", Engine: model.EngineGalleryDL,
+			Status: model.TaskDone, Progress: 100, Speed: "-", ETA: "完成", Batch: "8/8 · 跳过 412 项",
+		},
+	}
+	s.Syncs = []*model.SyncSource{
+		{ID: "s1", Name: "Pixiv · 画师 #12345678", URL: "https://www.pixiv.net/users/12345678", Engine: model.EngineGalleryDL, Archived: 412, LastSync: "3 天前", TargetDir: "pixiv", Updated: true},
+		{ID: "s2", Name: "YouTube · Kurzgesagt", URL: "https://www.youtube.com/@kurzgesagt", Engine: model.EngineYTDLP, Archived: 186, LastSync: "2 周前", TargetDir: "YouTube"},
+	}
+	s.History = []model.HistoryEntry{
+		{Title: "Pixiv · 画师 #12345678", URL: "https://www.pixiv.net/users/12345678", Time: "今天 21:10"},
+	}
 
 	tester := mui.NewTester(func(c *mui.Context) {
 		RenderApp(c, s)

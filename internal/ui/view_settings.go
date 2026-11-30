@@ -47,11 +47,11 @@ func renderSettingsView(c *mui.Context, s *model.AppState) {
 				mui.Row(c).FillWidth().Gap(12).Children(func() {
 					mui.Column(c).Grow(1).Gap(6).Children(func() {
 						mui.Text(c, "下载根目录").FontSize(12).Bold().TextColor(ColLightMuted)
-						LightInput(c, &s.Settings.DownloadDir, `D:\Downloads\StashMaid`, HeightCtrl, "文件默认落盘根目录", nil)
+						LightInput(c, &s.Settings.DownloadDir, "输入下载目录路径", HeightCtrl, "文件默认落盘根目录", nil)
 					})
 					mui.Column(c).Grow(1).Gap(6).Children(func() {
 						mui.Text(c, "归档索引目录").FontSize(12).Bold().TextColor(ColLightMuted)
-						LightInput(c, &s.Settings.ArchiveDir, `D:\Downloads\StashMaid\.archives`, HeightCtrl, "存放 yt-dlp 与 gallery-dl 续下载数据库", nil)
+						LightInput(c, &s.Settings.ArchiveDir, "输入归档索引目录路径", HeightCtrl, "存放 yt-dlp 与 gallery-dl 续下载数据库", nil)
 					})
 				})
 			}, func() {

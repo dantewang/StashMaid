@@ -20,6 +20,17 @@ func renderSyncView(c *mui.Context, s *model.AppState) {
 			})
 		})
 
+		if len(s.Syncs) == 0 {
+			NotchCard(c, false, func() {
+				mui.Text(c, "暂无续下载订阅").FontSize(22).Bold().TextColor(ColBlack)
+			}, func() {
+				mui.Text(c, "在 01 抓取执行任务后会自动收入订阅库").FontSize(12).TextColor(ColLightMuted)
+			}, "前往抓取 ->", "", func() {
+				s.ActiveView = model.ViewCapture
+			})
+			return
+		}
+
 		mui.Column(c).FillWidth().Gap(20).Children(func() {
 			for _, src := range s.Syncs {
 				item := src
