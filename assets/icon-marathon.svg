@@ -1,13 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <rect width="256" height="256" fill="#060708"/>
   <!-- L-shaped Marathon notched block in Acid Lime -->
-  <path d="M36 36 H220 V172 H164 V220 H36 Z" fill="#CCFF00"/>
-  <!-- Architectural downward download arrow into stash-vault tray -->
-  <rect x="114" y="64" width="28" height="62" fill="#060708"/>
-  <polygon points="84,114 172,114 128,162" fill="#060708"/>
-  <!-- Stash-vault tray bracket -->
-  <path d="M68 148 H88 V178 H168 V148 H188 V196 H68 Z" fill="#060708"/>
-  <!-- Corner cutout micro-telemetry bars (yt-dlp orange + gallery-dl cyan) -->
-  <rect x="176" y="184" width="44" height="14" fill="#FF4D00"/>
-  <rect x="176" y="206" width="44" height="14" fill="#00C8F0"/>
+  <path d="M36 36 H220 V168 H152 V220 H36 Z" fill="#CCFF00"/>
+  <!-- Centered downward download arrow into stash-vault tray -->
+  <rect x="115" y="58" width="26" height="44" fill="#060708"/>
+  <polygon points="88,96 168,96 128,134" fill="#060708"/>
+  <path d="M74 122 H92 V140 H164 V122 H182 V156 H74 Z" fill="#060708"/>
+  <!-- Bottom-right cutout filled with solid yt-dlp Orange & gallery-dl Cyan blocks -->
+  <rect x="156" y="172" width="30" height="48" fill="#FF4D00"/>
+  <rect x="190" y="172" width="30" height="48" fill="#00C8F0"/>
 </svg>
