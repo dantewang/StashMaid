@@ -11,19 +11,19 @@ func renderSettingsView(c *mui.Context, s *model.AppState) {
 	_, winH := c.Size()
 
 	centeredStage(c, winH, func() {
-		mui.Row(c).FillWidth().Padding(0, 0, 20, 0).Children(func() {
+		mui.Row(c).FillWidth().Padding(0, 0, 14, 0).Children(func() {
 			mui.Text(c, "05 // 系统环境与配置").FontSize(13).Bold().TextColor(ColDarkMuted)
 		})
 
-		mui.Column(c).FillWidth().Gap(20).Children(func() {
+		mui.Column(c).FillWidth().Gap(14).Children(func() {
 			// Card 1: Local Binaries (yt-dlp, gallery-dl, ffmpeg, deno)
 			NotchCard(c, false, func() {
 				mui.Text(c, "LOCAL BINARIES // SCOOP & PATH").FontSize(11).Bold().TextColor(ColLightMuted)
-				mui.Box(c).Height(4)
-				mui.Text(c, "本机命令行引擎").FontSize(22).Bold().TextColor(ColBlack)
-				mui.Box(c).Height(14)
+				mui.Box(c).Height(2)
+				mui.Text(c, "本机命令行引擎").FontSize(20).Bold().TextColor(ColBlack)
+				mui.Box(c).Height(10)
 
-				mui.Column(c).FillWidth().Gap(10).Children(func() {
+				mui.Column(c).FillWidth().Gap(8).Children(func() {
 					binaryRow(c, "yt-dlp", &s.Settings.YTDLPPath, s.Binaries["yt-dlp"], ColOrange, ColWhite)
 					binaryRow(c, "gallery-dl", &s.Settings.GalleryDLPath, s.Binaries["gallery-dl"], ColCyan, ColBlack)
 					binaryRow(c, "ffmpeg", &s.Settings.FFmpegPath, s.Binaries["ffmpeg"], ColBlack, ColWhite)

@@ -113,7 +113,7 @@ func renderSpine(c *mui.Context, s *model.AppState) {
 
 func centeredStage(c *mui.Context, minH float32, fn func()) {
 	mui.Scroll(c).Grow(1).FillWidth().Children(func() {
-		mui.Column(c).FillWidth().MinHeight(minH).Justify(mui.Center).AlignItems(mui.Center).Padding(40, 44).Children(func() {
+		mui.Column(c).FillWidth().MinHeight(minH).Justify(mui.Center).AlignItems(mui.Center).Padding(28, 44).Children(func() {
 			mui.Column(c).FillWidth().MaxWidth(MaxContentWidth).Children(fn)
 		})
 	})

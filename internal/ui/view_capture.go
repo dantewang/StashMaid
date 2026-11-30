@@ -470,5 +470,8 @@ func buildPathPreviewSafe(s *model.AppState) string {
 	if s.Handlers.BuildPathPreview != nil {
 		return s.Handlers.BuildPathPreview(s)
 	}
+	if s.Capture.Engine == model.EngineYTDLP {
+		return s.Settings.DownloadDir + `/` + s.Capture.YTTpl
+	}
 	return s.Settings.DownloadDir + `/` + s.Capture.GDLTpl
 }
