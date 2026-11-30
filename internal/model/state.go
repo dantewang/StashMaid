@@ -157,6 +157,7 @@ type Handlers struct {
 	OnToggleTask    func(id string)
 	OnClearDone     func()
 	OnOpenDir       func(dir string)
+	OnPickDir       func(title string, current string, onPicked func(string))
 	OnSyncSource    func(id string)
 	OnSyncAll       func()
 	OnDetectBins    func()

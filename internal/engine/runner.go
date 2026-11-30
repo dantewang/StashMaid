@@ -74,6 +74,7 @@ func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archiv
 		_ = os.MkdirAll(r.state.Settings.ArchiveDir, 0o755)
 
 		cmd := exec.CommandContext(ctx, bin, args...)
+		hideWindow(cmd)
 		stdout, _ := cmd.StdoutPipe()
 		stderr, _ := cmd.StderrPipe()
 

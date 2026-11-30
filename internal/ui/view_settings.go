@@ -18,7 +18,7 @@ func renderSettingsView(c *mui.Context, s *model.AppState) {
 		mui.Column(c).FillWidth().Gap(14).Children(func() {
 			// Card 1: Local Binaries (yt-dlp, gallery-dl, ffmpeg, deno)
 			NotchCard(c, false, func() {
-				mui.Text(c, "LOCAL BINARIES // SCOOP & PATH").FontSize(11).Bold().TextColor(ColLightMuted)
+				mui.Text(c, "LOCAL BINARIES // SYSTEM PATH").FontSize(11).Bold().TextColor(ColLightMuted)
 				mui.Box(c).Height(2)
 				mui.Text(c, "本机命令行引擎").FontSize(20).Bold().TextColor(ColBlack)
 				mui.Box(c).Height(10)
@@ -47,11 +47,33 @@ func renderSettingsView(c *mui.Context, s *model.AppState) {
 				mui.Row(c).FillWidth().Gap(12).Children(func() {
 					mui.Column(c).Grow(1).Gap(6).Children(func() {
 						mui.Text(c, "下载根目录").FontSize(12).Bold().TextColor(ColLightMuted)
-						LightInput(c, &s.Settings.DownloadDir, "输入下载目录路径", HeightCtrl, "文件默认落盘根目录", nil)
+						mui.Row(c).FillWidth().Gap(6).AlignItems(mui.Center).Children(func() {
+							mui.Column(c).Grow(1).Children(func() {
+								LightInput(c, &s.Settings.DownloadDir, "输入下载目录路径", HeightCtrl, "文件默认落盘根目录", nil)
+							})
+							LightButton(c, "选择", HeightCtrl, "通过系统对话框选择目录", func() {
+								if s.Handlers.OnPickDir != nil {
+									s.Handlers.OnPickDir("选择下载根目录", s.Settings.DownloadDir, func(dir string) {
+										s.Settings.DownloadDir = dir
+									})
+								}
+							})
+						})
 					})
 					mui.Column(c).Grow(1).Gap(6).Children(func() {
 						mui.Text(c, "归档索引目录").FontSize(12).Bold().TextColor(ColLightMuted)
-						LightInput(c, &s.Settings.ArchiveDir, "输入归档索引目录路径", HeightCtrl, "存放 yt-dlp 与 gallery-dl 续下载数据库", nil)
+						mui.Row(c).FillWidth().Gap(6).AlignItems(mui.Center).Children(func() {
+							mui.Column(c).Grow(1).Children(func() {
+								LightInput(c, &s.Settings.ArchiveDir, "输入归档索引目录路径", HeightCtrl, "存放 yt-dlp 与 gallery-dl 续下载数据库", nil)
+							})
+							LightButton(c, "选择", HeightCtrl, "通过系统对话框选择目录", func() {
+								if s.Handlers.OnPickDir != nil {
+									s.Handlers.OnPickDir("选择归档索引目录", s.Settings.ArchiveDir, func(dir string) {
+										s.Settings.ArchiveDir = dir
+									})
+								}
+							})
+						})
 					})
 				})
 			}, func() {

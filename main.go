@@ -134,6 +134,29 @@ func main() {
 			}
 			engine.OpenDir(dir)
 		},
+		OnPickDir: func(title string, current string, onPicked func(string)) {
+			go func() {
+				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+					Parent:      win,
+					Title:       title,
+					DefaultPath: strings.TrimSpace(current),
+					Directory:   true,
+				})
+				if err != nil || len(paths) == 0 || strings.TrimSpace(paths[0]) == "" {
+					return
+				}
+				picked := paths[0]
+				updateUI(func() {
+					if onPicked != nil {
+						onPicked(picked)
+					}
+					refreshCaptureRoute(state, state.Capture.URL, false)
+					refreshSyncCounts(state)
+					saveCfg()
+					state.StatusMsg = "目录已更新并保存"
+				})
+			}()
+		},
 		OnSyncSource: func(id string) {
 			startSyncForID(state, runner, id)
 		},

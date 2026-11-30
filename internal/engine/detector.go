@@ -55,6 +55,7 @@ func probeVersion(bin, flag string) string {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, bin, flag)
+	hideWindow(cmd)
 	raw, err := cmd.CombinedOutput()
 	if err != nil && len(raw) == 0 {
 		return "可用"
