@@ -54,6 +54,11 @@ func main() {
 			if rawURL == "" {
 				return
 			}
+			if state.BinariesDetected && !state.HasEngine(state.Capture.Engine) {
+				state.StatusMsg = fmt.Sprintf("未检测到 %s · 请在 05 SYS 配置路径", state.Capture.Engine)
+				return
+			}
+			state.StatusMsg = ""
 			route := engine.RouteURL(rawURL)
 			sourceKey := state.Capture.SourceKey
 			if sourceKey == "" {
@@ -139,6 +144,8 @@ func main() {
 				bins := engine.DetectBinaries(settingsCopy)
 				updateUI(func() {
 					state.Binaries = bins
+					state.BinariesDetected = true
+					refreshCaptureRoute(state, state.Capture.URL, false)
 					state.StatusMsg = "本机引擎检测完成"
 				})
 			}()
@@ -166,6 +173,8 @@ func main() {
 			bins := engine.DetectBinaries(settingsCopy)
 			updateUI(func() {
 				state.Binaries = bins
+				state.BinariesDetected = true
+				refreshCaptureRoute(state, state.Capture.URL, false)
 			})
 		}()
 	})
@@ -179,9 +188,19 @@ func refreshCaptureRoute(state *model.AppState, raw string, autoSelectPreset boo
 	res := engine.RouteURL(raw)
 	state.Capture.DualSupported = res.DualSupported
 	state.Capture.SourceKey = res.SourceKey
+	chosen := res.Engine
+	if res.DualSupported && state.BinariesDetected && !state.HasEngine(chosen) {
+		alt := model.EngineYTDLP
+		if chosen == model.EngineYTDLP {
+			alt = model.EngineGalleryDL
+		}
+		if state.HasEngine(alt) {
+			chosen = alt
+		}
+	}
 	if autoSelectPreset || !state.Capture.Modified {
-		state.Capture.Engine = res.Engine
-		if res.Engine == model.EngineGalleryDL {
+		state.Capture.Engine = chosen
+		if chosen == model.EngineGalleryDL {
 			state.Capture.ActivePreset = "p3"
 		} else {
 			state.Capture.ActivePreset = "p1"
@@ -204,6 +223,10 @@ func startSyncForID(state *model.AppState, runner *engine.Runner, id string) {
 	for _, src := range state.Syncs {
 		if src.ID != id || src.Checking {
 			continue
+		}
+		if state.BinariesDetected && !state.HasEngine(src.Engine) {
+			state.StatusMsg = fmt.Sprintf("未检测到 %s · 无法同步 %s", src.Engine, src.Name)
+			return
 		}
 		src.Checking = true
 		savedArch := state.Capture.ArchiveEnabled

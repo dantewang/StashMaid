@@ -83,7 +83,15 @@ func renderCaptureView(c *mui.Context, s *model.AppState) {
 						})
 					})
 				} else {
-					EngineBadge(c, s.Capture.Engine, HeightPrimary)
+					if s.BinariesDetected && !s.HasEngine(s.Capture.Engine) {
+						mui.Row(c).Height(HeightPrimary).PaddingX(18).Gap(8).Center().Background(ColDarkCtrl).
+							Tooltip("未在 PATH 中检测到该引擎 · 请在 05 SYS 配置").Children(func() {
+							mui.Box(c).Size(10, 10).Background(ColMagenta)
+							mui.Text(c, string(s.Capture.Engine)).FontSize(15).Bold().TextColor(ColWhiteOff)
+						})
+					} else {
+						EngineBadge(c, s.Capture.Engine, HeightPrimary)
+					}
 				}
 
 				deltaLabel := model.FormatDeltaLabel(s.Capture.ArchiveEnabled, s.Capture.ArchiveCount)
@@ -107,6 +115,23 @@ func renderCaptureView(c *mui.Context, s *model.AppState) {
 				})
 			})
 		})
+
+		// Both-Engines-Missing Alert Card
+		if s.BothEnginesMissing() {
+			mui.Box(c).Height(18)
+			NotchCard(c, false, func() {
+				mui.Row(c).Gap(10).AlignItems(mui.Center).Children(func() {
+					mui.Row(c).Padding(4, 10).Background(ColMagenta).Children(func() {
+						mui.Text(c, "NO ENGINE").FontSize(11).Bold().TextColor(ColWhite)
+					})
+					mui.Text(c, "未检测到 yt-dlp 与 gallery-dl").FontSize(18).Bold().TextColor(ColBlack)
+				})
+			}, func() {
+				mui.Text(c, "请在 05 SYS 配置本机路径或安装命令行").FontSize(12).TextColor(ColLightMuted)
+			}, "前往 05 SYS ↗", "配置本地可执行文件路径", func() {
+				s.ActiveView = model.ViewSettings
+			})
+		}
 
 		// Inline Expanded Parameter Notched Card (Hidden by default when using presets!)
 		if s.Capture.InlineOpen {

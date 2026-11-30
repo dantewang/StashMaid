@@ -40,6 +40,16 @@ func TestRenderAllViews(t *testing.T) {
 		s.ActiveView = v
 		tester.Frame()
 	}
+
+	// Both-engines-missing alert card on 01 Capture
+	s.ActiveView = model.ViewCapture
+	s.BinariesDetected = true
+	s.Binaries["yt-dlp"] = model.BinaryInfo{Name: "yt-dlp", Found: false}
+	s.Binaries["gallery-dl"] = model.BinaryInfo{Name: "gallery-dl", Found: false}
+	tester.Frame()
+	if !tester.HasText("NO ENGINE") {
+		t.Fatalf("expected NO ENGINE alert card when both engines are missing")
+	}
 }
 
 func TestSnapshotViews(t *testing.T) {

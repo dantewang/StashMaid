@@ -165,15 +165,16 @@ type Handlers struct {
 type AppState struct {
 	Mu sync.Mutex
 
-	ActiveView ViewID
-	Capture    CaptureState
-	Tasks      []*TaskItem
-	Syncs      []*SyncSource
-	Presets    []*Preset
-	History    []HistoryEntry
-	Binaries   map[string]BinaryInfo
-	Settings   Settings
-	StatusMsg  string
+	ActiveView       ViewID
+	Capture          CaptureState
+	Tasks            []*TaskItem
+	Syncs            []*SyncSource
+	Presets          []*Preset
+	History          []HistoryEntry
+	Binaries         map[string]BinaryInfo
+	BinariesDetected bool
+	Settings         Settings
+	StatusMsg        string
 
 	Handlers Handlers
 }
@@ -324,6 +325,15 @@ func (s *AppState) RunningCount() int {
 		}
 	}
 	return n
+}
+
+func (s *AppState) HasEngine(eng EngineKind) bool {
+	b, ok := s.Binaries[string(eng)]
+	return ok && b.Found
+}
+
+func (s *AppState) BothEnginesMissing() bool {
+	return s.BinariesDetected && !s.HasEngine(EngineYTDLP) && !s.HasEngine(EngineGalleryDL)
 }
 
 func FormatDeltaLabel(enabled bool, count int) string {
