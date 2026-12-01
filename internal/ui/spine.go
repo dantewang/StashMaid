@@ -40,11 +40,8 @@ func renderSpine(c *mui.Context, s *model.AppState) {
 		BorderEndWidth(1).BorderColor(ColBlackLine).
 		Children(func() {
 			// Top Monogram
-			mui.Column(c).AlignItems(mui.Center).Gap(6).Children(func() {
-				mui.Row(c).Size(54, 54).Center().Background(ColLime).Children(func() {
-					mui.Text(c, "//").FontSize(22).Bold().TextColor(ColBlack)
-				})
-				mui.Text(c, "UESC.01").FontSize(10).Bold().TextColor(ColDarkMuted)
+			mui.Row(c).Size(54, 54).Center().Background(ColLime).Children(func() {
+				mui.Text(c, "//").FontSize(22).Bold().TextColor(ColBlack)
 			})
 
 			// Oversized Full-Width Numeric Route Blocks

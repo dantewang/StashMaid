@@ -11,6 +11,9 @@ import (
 func renderCaptureView(c *mui.Context, s *model.AppState) {
 	_, winH := c.Size()
 	footerH := float32(42)
+	if s.Capture.CLIOpen {
+		footerH += 68
+	}
 
 	centeredStage(c, winH-footerH, func() {
 		// 84px Stark White URL Input Slab
@@ -159,6 +162,10 @@ func renderCaptureView(c *mui.Context, s *model.AppState) {
 			})
 		})
 	})
+
+	if s.Capture.CLIOpen {
+		renderCLIDrawer(c, s)
+	}
 
 	// Bottom Slim Telemetry Strip
 	renderFooterTelemetry(c, s)
@@ -391,11 +398,46 @@ func rowDivider(c *mui.Context) {
 	mui.Box(c).FillWidth().Height(1).Background(ColLightLine)
 }
 
+func renderCLIDrawer(c *mui.Context, s *model.AppState) {
+	cli := buildCLIPreviewSafe(s)
+
+	mui.Row(c).FillWidth().Background(ColBlack2).
+		BorderWidth(1, 0, 0, 0).BorderColor(ColBlackLine).
+		Padding(12, 44).Gap(14).AlignItems(mui.Center).Children(func() {
+		mui.Row(c).Padding(4, 10).Background(ColLime).Shrink(0).Children(func() {
+			mui.Text(c, "CLI //").FontSize(11).Bold().TextColor(ColBlack)
+		})
+
+		mui.Column(c).Grow(1).Children(func() {
+			mui.Text(c, "$ "+cli).FontSize(12).TextColor(ColWhiteOff).MaxLines(3).Ellipsis("...")
+		})
+
+		copyBtn := mui.ButtonBase(c).Height(28).PaddingX(12).Center().Shrink(0).Tooltip("复制构建出的命令行")
+		if copyBtn.Hovered() {
+			copyBtn.Background(ColDarkHover).Border(2, ColLime)
+		} else {
+			copyBtn.Background(ColDarkCtrl).Border(2, mui.Transparent)
+		}
+		copyBtn.Children(func() {
+			t := mui.Text(c, "复制").FontSize(11).Bold()
+			if copyBtn.Hovered() {
+				t.TextColor(ColLime)
+			} else {
+				t.TextColor(ColWhiteOff)
+			}
+		})
+		if copyBtn.Clicked() {
+			c.WriteClipboard(cli)
+			s.StatusMsg = "已复制命令行"
+		}
+	})
+}
+
 func renderFooterTelemetry(c *mui.Context, s *model.AppState) {
 	mui.Row(c).FillWidth().Height(42).PaddingX(44).Justify(mui.SpaceBetween).AlignItems(mui.Center).
 		BorderWidth(1, 0, 0, 0).BorderColor(ColBlackLine).Children(func() {
 		mui.Row(c).Gap(18).AlignItems(mui.Center).Children(func() {
-			for _, name := range []string{"yt-dlp", "gallery-dl", "ffmpeg", "deno"} {
+			for _, name := range []string{"yt-dlp", "gallery-dl"} {
 				b := s.Binaries[name]
 				dotCol := ColDarkMuted
 				if b.Found {
@@ -414,11 +456,40 @@ func renderFooterTelemetry(c *mui.Context, s *model.AppState) {
 				})
 			}
 		})
-		if s.StatusMsg != "" {
-			mui.Text(c, s.StatusMsg).FontSize(11).Bold().TextColor(ColLime)
-		} else {
-			mui.Text(c, "$ "+buildCLIPreviewSafe(s)).FontSize(11).TextColor(ColDarkMuted).MaxLines(1).Ellipsis("...")
-		}
+		mui.Row(c).Gap(12).AlignItems(mui.Center).Children(func() {
+			if s.StatusMsg != "" {
+				mui.Text(c, s.StatusMsg).FontSize(11).Bold().TextColor(ColLime)
+			}
+			cliLabel := "$_ 命令行 ▴"
+			if s.Capture.CLIOpen {
+				cliLabel = "$_ 命令行 ▾"
+			}
+			cliBtn := mui.ButtonBase(c).Height(28).PaddingX(12).Center().Tooltip("展开或隐藏构建出的命令行预览")
+			switch {
+			case s.Capture.CLIOpen && cliBtn.Hovered():
+				cliBtn.Background(ColLime).Border(2, ColWhite)
+			case s.Capture.CLIOpen:
+				cliBtn.Background(ColLime).Border(2, mui.Transparent)
+			case cliBtn.Hovered():
+				cliBtn.Background(ColDarkHover).Border(2, ColLime)
+			default:
+				cliBtn.Background(ColDarkCtrl).Border(2, mui.Transparent)
+			}
+			cliBtn.Children(func() {
+				t := mui.Text(c, cliLabel).FontSize(11).Bold()
+				switch {
+				case s.Capture.CLIOpen:
+					t.TextColor(ColBlack)
+				case cliBtn.Hovered():
+					t.TextColor(ColWhiteOff)
+				default:
+					t.TextColor(ColDarkMuted)
+				}
+			})
+			if cliBtn.Clicked() {
+				s.Capture.CLIOpen = !s.Capture.CLIOpen
+			}
+		})
 	})
 }
 

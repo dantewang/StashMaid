@@ -42,6 +42,7 @@ type CaptureState struct {
 	ActivePreset  string
 	Modified      bool
 	InlineOpen    bool
+	CLIOpen       bool
 	HistoryOpen   bool
 
 	// Incremental archive ("续下载")

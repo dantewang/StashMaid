@@ -17,11 +17,30 @@ func TestRenderAllViews(t *testing.T) {
 		RenderApp(c, s)
 	}, 1280, 840)
 
-	// 01 Capture (collapsed + expanded inline params + history overlay)
+	// 01 Capture (collapsed + expanded inline params + CLI drawer + history overlay)
 	tester.Frame()
 	if !tester.HasText("EXECUTE ↵") {
 		t.Fatalf("expected EXECUTE button on Capture view")
 	}
+	if tester.HasText("UESC.01") {
+		t.Fatalf("did not expect UESC.01 label under top-left monogram")
+	}
+	if !tester.HasText("YT-DLP") || !tester.HasText("GALLERY-DL") {
+		t.Fatalf("expected yt-dlp and gallery-dl versions in footer telemetry")
+	}
+	if tester.HasText("FFMPEG") || tester.HasText("DENO") {
+		t.Fatalf("did not expect ffmpeg or deno in footer telemetry")
+	}
+	if tester.HasText("CLI //") {
+		t.Fatalf("expected CLI preview area to be hidden by default")
+	}
+	s.Capture.CLIOpen = true
+	tester.Frame()
+	if !tester.HasText("CLI //") {
+		t.Fatalf("expected CLI preview area when CLIOpen is true")
+	}
+	s.Capture.CLIOpen = false
+
 	s.Capture.InlineOpen = true
 	tester.Frame()
 	s.Capture.Engine = model.EngineYTDLP
@@ -89,6 +108,12 @@ func TestSnapshotViews(t *testing.T) {
 	s.History = []model.HistoryEntry{
 		{Title: "Pixiv · 画师 #12345678", URL: "https://www.pixiv.net/users/12345678", Time: "今天 21:10"},
 	}
+	s.Handlers.BuildCLIPreview = func(st *model.AppState) string {
+		if st.Capture.Engine == model.EngineGalleryDL {
+			return `gallery-dl -d "D:/Downloads/StashMaid" --ugoira-conv mp4 --download-archive "D:/Downloads/StashMaid/.archives/pixiv_12345678.sqlite" --cookies-from-browser chrome "https://www.pixiv.net/users/12345678"`
+		}
+		return `yt-dlp -f "bestvideo[height<=2160]+bestaudio/best" --merge-output-format mkv --embed-subs --embed-thumbnail --embed-metadata --cookies-from-browser chrome "https://x.com/baboratory/media"`
+	}
 
 	tester := mui.NewTester(func(c *mui.Context) {
 		RenderApp(c, s)
@@ -109,6 +134,10 @@ func TestSnapshotViews(t *testing.T) {
 	}
 
 	save("snap_01_capture.png")
+
+	s.Capture.CLIOpen = true
+	save("snap_01_capture_cli_open.png")
+	s.Capture.CLIOpen = false
 
 	s.Capture.InlineOpen = true
 	save("snap_01_capture_inline.png")
