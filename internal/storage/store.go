@@ -8,10 +8,11 @@ import (
 )
 
 type PersistedConfig struct {
-	Settings model.Settings       `json:"settings"`
-	Presets  []*model.Preset      `json:"presets"`
-	Syncs    []*model.SyncSource  `json:"syncs"`
-	History  []model.HistoryEntry `json:"history"`
+	Settings      model.Settings       `json:"settings"`
+	Presets       []*model.Preset      `json:"presets"`
+	SeededPresets []string             `json:"seeded_presets,omitempty"`
+	Syncs         []*model.SyncSource  `json:"syncs"`
+	History       []model.HistoryEntry `json:"history"`
 }
 
 func DefaultConfigPath() (string, error) {
@@ -34,9 +35,11 @@ func Load(path string, state *model.AppState) error {
 	if cfg.Settings.DownloadDir != "" {
 		state.Settings = cfg.Settings
 	}
+	state.SeededPresets = cfg.SeededPresets
 	if len(cfg.Presets) > 0 {
 		state.Presets = cfg.Presets
 	}
+	state.MergeMissingDefaultPresets()
 	if len(cfg.Syncs) > 0 {
 		state.Syncs = cfg.Syncs
 	}
@@ -51,10 +54,11 @@ func Save(path string, state *model.AppState) error {
 		return err
 	}
 	cfg := PersistedConfig{
-		Settings: state.Settings,
-		Presets:  state.Presets,
-		Syncs:    state.Syncs,
-		History:  state.History,
+		Settings:      state.Settings,
+		Presets:       state.Presets,
+		SeededPresets: state.SeededPresets,
+		Syncs:         state.Syncs,
+		History:       state.History,
 	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {

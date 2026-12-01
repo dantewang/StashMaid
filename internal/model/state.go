@@ -240,6 +240,7 @@ type AppState struct {
 	Tasks            []*TaskItem
 	Syncs            []*SyncSource
 	Presets          []*Preset
+	SeededPresets    []string
 	History          []HistoryEntry
 	Binaries         map[string]BinaryInfo
 	BinariesDetected bool
@@ -285,6 +286,10 @@ func DefaultPresets() []*Preset {
 
 func NewDefaultState() *AppState {
 	presets := DefaultPresets()
+	seeded := make([]string, 0, len(presets))
+	for _, p := range presets {
+		seeded = append(seeded, p.ID)
+	}
 
 	downloadDir := filepath.Join(".", "Downloads", "StashMaid")
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
@@ -318,8 +323,9 @@ func NewDefaultState() *AppState {
 			Cookies:        "chrome",
 			Proxy:          "",
 		},
-		Presets: presets,
-		Tasks:   []*TaskItem{},
+		Presets:       presets,
+		SeededPresets: seeded,
+		Tasks:         []*TaskItem{},
 		Syncs:   []*SyncSource{},
 		History: []HistoryEntry{},
 		Binaries: map[string]BinaryInfo{
@@ -766,6 +772,16 @@ func (s *AppState) RestoreDefaultPresets() {
 	merged = append(merged, defaults...)
 	merged = append(merged, custom...)
 	s.Presets = merged
+	seededSet := make(map[string]bool, len(s.SeededPresets))
+	for _, id := range s.SeededPresets {
+		seededSet[id] = true
+	}
+	for _, d := range defaults {
+		if !seededSet[d.ID] {
+			s.SeededPresets = append(s.SeededPresets, d.ID)
+			seededSet[d.ID] = true
+		}
+	}
 	s.PresetEditor = PresetEditorState{}
 
 	if len(s.Presets) > 0 {
@@ -785,6 +801,32 @@ func (s *AppState) RestoreDefaultPresets() {
 	if s.Handlers.OnPresetsChanged != nil {
 		s.Handlers.OnPresetsChanged()
 	}
+}
+
+func (s *AppState) MergeMissingDefaultPresets() bool {
+	existing := make(map[string]bool, len(s.Presets))
+	for _, p := range s.Presets {
+		existing[p.ID] = true
+	}
+	seeded := make(map[string]bool, len(s.SeededPresets))
+	for _, id := range s.SeededPresets {
+		seeded[id] = true
+	}
+
+	changed := false
+	for _, d := range DefaultPresets() {
+		if !existing[d.ID] && !seeded[d.ID] {
+			s.Presets = append(s.Presets, d)
+			existing[d.ID] = true
+			changed = true
+		}
+		if !seeded[d.ID] {
+			s.SeededPresets = append(s.SeededPresets, d.ID)
+			seeded[d.ID] = true
+			changed = true
+		}
+	}
+	return changed
 }
 
 func (s *AppState) ActivePresetName() string {

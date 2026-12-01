@@ -25,6 +25,8 @@ func main() {
 	if cfgPath != "" {
 		if err := storage.Load(cfgPath, state); os.IsNotExist(err) {
 			_ = storage.Save(cfgPath, state)
+		} else if err == nil {
+			_ = storage.Save(cfgPath, state)
 		}
 	}
 	state.Capture.Cookies = state.Settings.DefaultCookies
