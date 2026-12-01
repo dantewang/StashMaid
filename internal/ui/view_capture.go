@@ -470,6 +470,7 @@ func renderOrgSchemes(c *mui.Context, engine model.EngineKind, tplPtr *string, o
 			{"站点/作者/作品", model.DefaultGDLTpl, "按站点/作者分目录，作品 ID + 页码命名"},
 			{"作品分夹", model.DefaultGDLSubdirTpl, "每部多图作品单独建子文件夹（适合漫画/画集）"},
 			{"按日期归档", model.DefaultGDLDateTpl, "按发布日期 + 作品 ID 前缀排序"},
+			{"按日期分夹", model.DefaultGDLDateSubdirTpl, "每部作品按发布日期+ID+标题单独建子文件夹（体现发布顺序）"},
 		}
 	}
 	mui.Row(c).Gap(6).Wrap().Children(func() {
@@ -485,17 +486,29 @@ func renderOrgSchemes(c *mui.Context, engine model.EngineKind, tplPtr *string, o
 }
 
 func renderTemplateTokens(c *mui.Context, engine model.EngineKind, tplPtr *string, onDirty func()) {
-	tokens := []string{"%(uploader)s", "%(playlist_title)s", "%(playlist_index)03d", "%(title)s", "%(id)s", "%(upload_date)s", "%(ext)s"}
+	tokens := []string{
+		"%(uploader)s", "%(channel)s", "%(playlist_title)s", "%(playlist_index)03d",
+		"%(upload_date>%Y-%m-%d)s", "%(title)s", "%(id)s", "%(resolution)s", "%(ext)s", "/",
+	}
 	if engine == model.EngineGalleryDL {
-		tokens = []string{"{category}", "{user[name]}", "{id}", "{num:>02}", "{extension}"}
+		tokens = []string{
+			"{category}", "{user[name]}", "{user[id]}", "{date:%Y-%m-%d}",
+			"{title}", "{id}", "{num:>02}", "{subcategory}", "{extension}", "/",
+		}
 	}
 	mui.Row(c).Gap(6).Wrap().Children(func() {
 		for _, tok := range tokens {
 			LightButton(c, tok, HeightCtrl, "插入 "+tok, func() {
-				if *tplPtr != "" && !strings.HasSuffix(*tplPtr, "/") {
-					*tplPtr += "_"
+				if tok == "/" {
+					if !strings.HasSuffix(*tplPtr, "/") {
+						*tplPtr += "/"
+					}
+				} else {
+					if *tplPtr != "" && !strings.HasSuffix(*tplPtr, "/") {
+						*tplPtr += "_"
+					}
+					*tplPtr += tok
 				}
-				*tplPtr += tok
 				if onDirty != nil {
 					onDirty()
 				}

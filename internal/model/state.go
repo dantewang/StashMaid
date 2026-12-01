@@ -15,9 +15,10 @@ const (
 	DefaultYTAuthorPlaylistTpl = "%(uploader)s/%(playlist_title)s/%(playlist_index)03d - %(title)s [%(id)s].%(ext)s"
 	DefaultYTSmartTpl          = "%(uploader)s/%(playlist_title&{}/|)s%(playlist_index&{:03d} - |)s%(title)s [%(id)s].%(ext)s"
 
-	DefaultGDLTpl       = "{category}/{user[name]}/{id}_p{num:>02}.{extension}"
-	DefaultGDLSubdirTpl = "{category}/{user[name]}/{id} - {title}/{num:>02}.{extension}"
-	DefaultGDLDateTpl   = "{category}/{user[name]}/{date:%Y-%m-%d}_{id}_p{num:>02}.{extension}"
+	DefaultGDLTpl           = "{category}/{user[name]}/{id}_p{num:>02}.{extension}"
+	DefaultGDLSubdirTpl     = "{category}/{user[name]}/{id} - {title}/{num:>02}.{extension}"
+	DefaultGDLDateTpl       = "{category}/{user[name]}/{date:%Y-%m-%d}_{id}_p{num:>02}.{extension}"
+	DefaultGDLDateSubdirTpl = "{category}/{user[name]}/{date:%Y-%m-%d}_{id} - {title}/{num:>02}.{extension}"
 )
 
 type ViewID int

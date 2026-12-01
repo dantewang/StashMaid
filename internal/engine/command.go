@@ -322,9 +322,12 @@ func ResolvePathPreview(s *model.AppState) string {
 		}
 		r := strings.NewReplacer(
 			"%(uploader)s", "Kurzgesagt",
+			"%(channel)s", "Kurzgesagt",
+			"%(upload_date>%Y-%m-%d)s", "2026-11-14",
 			"%(upload_date)s", "20261114",
 			"%(title)s", "Black Holes Explained",
 			"%(id)s", "dQw4w9WgXcQ",
+			"%(resolution)s", "2160p",
 			"%(playlist_title&{}/|)s", "Space Documentaries/",
 			"%(playlist_index&{:03d} - |)s", "001 - ",
 			"%(playlist_title)s", "Space Documentaries",
@@ -337,11 +340,14 @@ func ResolvePathPreview(s *model.AppState) string {
 	}
 	r := strings.NewReplacer(
 		"{category}", "pixiv",
+		"{subcategory}", "user",
 		"{user[name]}", "Miv4t",
+		"{user[id]}", "11246082",
 		"{id}", "124908112",
 		"{title}", "Sunset",
 		"{date:%Y-%m-%d}", "2026-11-14",
 		"{num:>02}", "01",
+		"{count}", "04",
 		"{extension}", "png",
 	)
 	return root + "/" + r.Replace(nonEmpty(s.Capture.GDLTpl, "{category}/{id}.{extension}"))

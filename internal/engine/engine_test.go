@@ -235,6 +235,20 @@ func TestResolvePathPreview(t *testing.T) {
 	if !strings.HasSuffix(pl, wantSuffix) {
 		t.Fatalf("playlist path preview = %q, want suffix %q", pl, wantSuffix)
 	}
+
+	s.Capture.YTTpl = "%(channel)s/%(upload_date>%Y-%m-%d)s [%(resolution)s].%(ext)s"
+	ytCustom := ResolvePathPreview(s)
+	if !strings.HasSuffix(ytCustom, "Kurzgesagt/2026-11-14 [2160p].mkv") {
+		t.Fatalf("custom yt path preview = %q", ytCustom)
+	}
+
+	s.Capture.Engine = model.EngineGalleryDL
+	s.Capture.GDLTpl = "{category}/{user[id]} - {user[name]}/{date:%Y-%m-%d}_{id} - {title}/{num:>02}.{extension}"
+	gdlCustom := ResolvePathPreview(s)
+	wantGDL := "pixiv/11246082 - Miv4t/2026-11-14_124908112 - Sunset/01.png"
+	if !strings.HasSuffix(gdlCustom, wantGDL) {
+		t.Fatalf("custom gdl path preview = %q, want suffix %q", gdlCustom, wantGDL)
+	}
 }
 
 func TestBuildCommandCredentialsAndExtraArgs(t *testing.T) {
