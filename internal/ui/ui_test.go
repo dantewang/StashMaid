@@ -299,11 +299,20 @@ func TestSnapshotScrollbars(t *testing.T) {
 	}
 
 	s.ActiveView = model.ViewQueue
+	tester.Frame()
+	tester.Move(640, 400)
 	save("snap_02_queue_scroll.png")
 
+	tester.Move(1274, 200)
+	save("snap_02_queue_scroll_hover.png")
+
 	s.ActiveView = model.ViewSync
+	tester.Frame()
+	tester.Move(640, 400)
 	save("snap_03_sync_scroll.png")
 
 	s.ActiveView = model.ViewPresets
+	tester.Frame()
+	tester.Move(640, 400)
 	save("snap_04_presets_scroll.png")
 }

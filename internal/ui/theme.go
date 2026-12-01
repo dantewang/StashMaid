@@ -64,6 +64,17 @@ func ApplyMarathonTheme(c *mui.Context) {
 	t.InverseText = ColLime
 	t.Radius = 0
 	t.TooltipDelay = 180 * time.Millisecond
-	t.Scrollbar = ColDarkCtrl
+	t.Scrollbar = ColWhite
+	t.ScrollbarWidth = 8
+	t.ScrollbarStyle = mui.ScrollbarStyle{
+		TrackWidth: 12,
+		ThumbWidth: 8,
+		Square:     true,
+		MinLength:  28,
+		Track:      ColBlack,
+		Thumb:      ColWhite,
+		Hover:      ColLime,
+		Active:     ColLime,
+	}
 	c.SetTheme(&t)
 }
