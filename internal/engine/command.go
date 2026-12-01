@@ -94,6 +94,10 @@ func BuildGalleryDLConfig(s *model.AppState, sourceKey string) ([]byte, error) {
 
 	root := map[string]any{
 		"extractor": ext,
+		"output": map[string]any{
+			"stdout": "utf-8",
+			"stderr": "utf-8",
+		},
 	}
 	return json.MarshalIndent(root, "", "  ")
 }

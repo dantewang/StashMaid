@@ -102,6 +102,7 @@ func TestBuildCommandGalleryDL(t *testing.T) {
 			Ugoira         string           `json:"ugoira"`
 			Postprocessors []map[string]any `json:"postprocessors"`
 		} `json:"extractor"`
+		Output map[string]string `json:"output"`
 	}
 	if err := json.Unmarshal(rawCfg, &parsed); err != nil {
 		t.Fatalf("invalid gallery-dl JSON config: %v\n%s", err, rawCfg)
@@ -132,6 +133,9 @@ func TestBuildCommandGalleryDL(t *testing.T) {
 	}
 	if parsed.Extractor.Postprocessors[1]["name"] != "metadata" || parsed.Extractor.Postprocessors[1]["mode"] != "json" {
 		t.Fatalf("unexpected metadata postprocessor: %+v", parsed.Extractor.Postprocessors[1])
+	}
+	if parsed.Output["stdout"] != "utf-8" || parsed.Output["stderr"] != "utf-8" {
+		t.Fatalf("expected utf-8 output streams in gallery-dl config, got %+v", parsed.Output)
 	}
 }
 
@@ -277,5 +281,26 @@ func TestBuildCommandCredentialsAndExtraArgs(t *testing.T) {
 	}
 	if args[len(args)-1] != s.Capture.URL {
 		t.Errorf("expected URL as last arg, got %q", args[len(args)-1])
+	}
+}
+
+func TestUTF8EnvSetsPythonUTF8(t *testing.T) {
+	base := []string{"PATH=C:\\Windows", "pythonutf8=0", "PythonIOEncoding=cp936"}
+	got := utf8Env(base)
+	joined := strings.Join(got, "\n")
+	if strings.Contains(joined, "pythonutf8=0") || strings.Contains(joined, "PythonIOEncoding=cp936") {
+		t.Fatalf("expected old Python encoding vars to be replaced, got %v", got)
+	}
+	var hasUTF8, hasIO bool
+	for _, e := range got {
+		if e == "PYTHONUTF8=1" {
+			hasUTF8 = true
+		}
+		if e == "PYTHONIOENCODING=utf-8" {
+			hasIO = true
+		}
+	}
+	if !hasUTF8 || !hasIO {
+		t.Fatalf("expected PYTHONUTF8=1 and PYTHONIOENCODING=utf-8 in %v", got)
 	}
 }

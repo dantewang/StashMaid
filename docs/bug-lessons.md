@@ -29,3 +29,11 @@ This log records fixed bugs, their root causes, reusable engineering constraints
 - **Constraint**:
   - Keep `centeredStage`'s `mui.Scroll(c)` without `.KeepScrollbars(true)` and configure `Theme.ScrollbarStyle` in `internal/ui/theme.go` (`Thumb: ColWhite`, `Hover: ColLime`, `Active: ColLime`, `Track: ColBlack`, `Square: true`) so the thumb is white when hovering the page and turns Acid Lime when hovering/dragging the scrollbar track.
 - **Regression / Visual Test**: `TestSnapshotScrollbars` in `internal/ui/ui_test.go`.
+
+## 4. Force UTF-8 Subprocess Output for `yt-dlp` and `gallery-dl` on Windows
+- **Symptom**: Queue logs rendered non-ASCII / Chinese filenames as `??` when capturing stdout/stderr from `yt-dlp` or `gallery-dl`.
+- **Root Cause**: When Python CLI tools (`yt-dlp`, `gallery-dl`) run under a redirected pipe (`!isatty()`) without a console on Windows, Python defaults stream encoding to the system ANSI code page (`cp1252` / `cp936` with `errors='replace'`), replacing unencodable characters with `?`.
+- **Constraint**:
+  - Always inject `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8` (removing any conflicting case-insensitive overrides) into `cmd.Env` via `utf8Env(os.Environ())` in `internal/engine/runner.go`.
+  - In `BuildGalleryDLConfig` (`internal/engine/command.go`), explicitly emit `"output": {"stdout": "utf-8", "stderr": "utf-8"}` so `gallery-dl`'s `configure_standard_streams()` always uses UTF-8.
+- **Regression Tests**: `TestUTF8EnvSetsPythonUTF8` and `TestBuildCommandGalleryDL` in `internal/engine/engine_test.go`.

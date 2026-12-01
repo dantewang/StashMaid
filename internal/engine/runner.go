@@ -78,6 +78,7 @@ func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archiv
 
 		cmd := exec.CommandContext(ctx, bin, args...)
 		hideWindow(cmd)
+		cmd.Env = utf8Env(os.Environ())
 		stdout, _ := cmd.StdoutPipe()
 		stderr, _ := cmd.StderrPipe()
 
@@ -137,6 +138,18 @@ func (r *Runner) Cancel(taskID string) {
 	if ok {
 		cancel()
 	}
+}
+
+func utf8Env(base []string) []string {
+	out := make([]string, 0, len(base)+2)
+	for _, entry := range base {
+		upper := strings.ToUpper(entry)
+		if strings.HasPrefix(upper, "PYTHONUTF8=") || strings.HasPrefix(upper, "PYTHONIOENCODING=") {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return append(out, "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
 }
 
 func (r *Runner) markStopped(task *model.TaskItem, status model.TaskStatus, msg string) {
