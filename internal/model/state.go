@@ -10,8 +10,14 @@ import (
 )
 
 const (
-	DefaultYTTpl  = "%(uploader)s/%(upload_date)s - %(title)s [%(id)s].%(ext)s"
-	DefaultGDLTpl = "{category}/{user[name]}/{id}_p{num:>02}.{extension}"
+	DefaultYTTpl               = "%(uploader)s/%(upload_date)s - %(title)s [%(id)s].%(ext)s"
+	DefaultYTPlaylistTpl       = "%(playlist_title)s/%(playlist_index)03d - %(title)s [%(id)s].%(ext)s"
+	DefaultYTAuthorPlaylistTpl = "%(uploader)s/%(playlist_title)s/%(playlist_index)03d - %(title)s [%(id)s].%(ext)s"
+	DefaultYTSmartTpl          = "%(uploader)s/%(playlist_title&{}/|)s%(playlist_index&{:03d} - |)s%(title)s [%(id)s].%(ext)s"
+
+	DefaultGDLTpl       = "{category}/{user[name]}/{id}_p{num:>02}.{extension}"
+	DefaultGDLSubdirTpl = "{category}/{user[name]}/{id} - {title}/{num:>02}.{extension}"
+	DefaultGDLDateTpl   = "{category}/{user[name]}/{date:%Y-%m-%d}_{id}_p{num:>02}.{extension}"
 )
 
 type ViewID int
@@ -59,13 +65,16 @@ type CaptureState struct {
 	PinToSync      bool
 
 	// yt-dlp visual options
-	YTFormat    string
-	YTContainer string // "mkv" | "mp4" | "webm"
-	SubMode     string // "embed" | "ext" | "off"
-	SubLangs    map[string]bool
-	EmbedThumb  bool
-	EmbedMeta   bool
-	SponsorBlk  bool
+	YTFormat          string
+	YTContainer       string // "mkv" | "mp4" | "webm"
+	SubMode           string // "embed" | "ext" | "off"
+	SubLangs          map[string]bool
+	EmbedThumb        bool
+	EmbedMeta         bool
+	SponsorBlk        bool
+	YTPlaylistMode    string // "" | "yes" | "no"
+	YTPlaylistItems   string
+	YTPlaylistReverse bool
 
 	// gallery-dl visual options
 	GDLOrig   bool
@@ -124,9 +133,12 @@ type Preset struct {
 	YTContainer string     `json:"yt_container,omitempty"`
 	SubMode     string     `json:"sub_mode,omitempty"`
 	SubLangs    []string   `json:"sub_langs,omitempty"`
-	EmbedThumb  bool       `json:"embed_thumb,omitempty"`
-	EmbedMeta   bool       `json:"embed_meta,omitempty"`
-	SponsorBlk  bool       `json:"sponsor_blk,omitempty"`
+	EmbedThumb        bool       `json:"embed_thumb,omitempty"`
+	EmbedMeta         bool       `json:"embed_meta,omitempty"`
+	SponsorBlk        bool       `json:"sponsor_blk,omitempty"`
+	YTPlaylistMode    string     `json:"yt_playlist_mode,omitempty"`
+	YTPlaylistItems   string     `json:"yt_playlist_items,omitempty"`
+	YTPlaylistReverse bool       `json:"yt_playlist_reverse,omitempty"`
 	GDLOrig      bool       `json:"gdl_orig,omitempty"`
 	GDLUgoira    bool       `json:"gdl_ugoira,omitempty"`
 	GDLJSON      bool       `json:"gdl_json,omitempty"`
@@ -192,13 +204,16 @@ type PresetEditorState struct {
 	Subtitle  string
 	Engine    EngineKind
 
-	YTFormat    string
-	YTContainer string
-	SubMode     string
-	SubLangs    map[string]bool
-	EmbedThumb  bool
-	EmbedMeta   bool
-	SponsorBlk  bool
+	YTFormat          string
+	YTContainer       string
+	SubMode           string
+	SubLangs          map[string]bool
+	EmbedThumb        bool
+	EmbedMeta         bool
+	SponsorBlk        bool
+	YTPlaylistMode    string
+	YTPlaylistItems   string
+	YTPlaylistReverse bool
 
 	GDLOrig   bool
 	GDLUgoira bool
@@ -257,6 +272,13 @@ func DefaultPresets() []*Preset {
 			ID: "p4", Name: "X / 社媒备份", Subtitle: "MEDIA + JSON. GLOBAL SQLITE ARCHIVE.",
 			Engine: EngineGalleryDL, Tags: []string{"媒体+JSON", "全局归档"},
 			GDLOrig: true, GDLUgoira: true, GDLJSON: true, GDLSubdir: true, Archive: true, ArchiveScope: "global",
+		},
+		{
+			ID: "p5", Name: "播放列表按序归档", Subtitle: "PLAYLIST ORDER. 001-NNN. SUBFOLDER. DELTA SYNC.",
+			Engine: EngineYTDLP, Tags: []string{"播放列表", "001按序", "2160P AV1", "MKV", "续下载"},
+			YTFormat: "bestvideo[height<=2160]+bestaudio/best", YTContainer: "mkv",
+			SubMode: "embed", SubLangs: []string{"zh-Hans", "en"}, EmbedThumb: true, EmbedMeta: true,
+			YTPlaylistMode: "yes", Archive: true, ArchiveScope: "source", OutputTpl: DefaultYTPlaylistTpl,
 		},
 	}
 }
@@ -355,6 +377,9 @@ func (s *AppState) ApplyPreset(id string) {
 			s.Capture.EmbedThumb = p.EmbedThumb
 			s.Capture.EmbedMeta = p.EmbedMeta
 			s.Capture.SponsorBlk = p.SponsorBlk
+			s.Capture.YTPlaylistMode = p.YTPlaylistMode
+			s.Capture.YTPlaylistItems = p.YTPlaylistItems
+			s.Capture.YTPlaylistReverse = p.YTPlaylistReverse
 			if strings.TrimSpace(p.OutputTpl) != "" {
 				s.Capture.YTTpl = p.OutputTpl
 			} else {
@@ -389,11 +414,36 @@ func (s *AppState) FirstPresetForEngine(eng EngineKind) string {
 	return ""
 }
 
+func (s *AppState) FirstPlaylistPreset() string {
+	for _, p := range s.Presets {
+		if p.ID == "p5" {
+			return p.ID
+		}
+	}
+	for _, p := range s.Presets {
+		if p.Engine == EngineYTDLP && (strings.Contains(p.OutputTpl, "playlist_index") || p.YTPlaylistMode == "yes") {
+			return p.ID
+		}
+	}
+	return s.FirstPresetForEngine(EngineYTDLP)
+}
+
 func DerivePresetMeta(p *Preset) (string, []string) {
 	var tags []string
 	var parts []string
 
 	if p.Engine == EngineYTDLP {
+		isPlaylist := strings.Contains(p.OutputTpl, "playlist_index") || p.YTPlaylistMode == "yes"
+		if isPlaylist {
+			tags = append(tags, "播放列表", "001按序")
+			parts = append(parts, "PLAYLIST ORDER")
+		} else if p.YTPlaylistMode == "no" {
+			tags = append(tags, "仅单视频")
+		}
+		if p.YTPlaylistReverse {
+			tags = append(tags, "倒序")
+		}
+
 		qTag := "CUSTOM"
 		switch p.YTFormat {
 		case "bestvideo[height<=2160]+bestaudio/best":
@@ -524,9 +574,12 @@ func (s *AppState) StartNewPresetFromCapture() {
 		YTContainer:  s.Capture.YTContainer,
 		SubMode:      s.Capture.SubMode,
 		SubLangs:     langs,
-		EmbedThumb:   s.Capture.EmbedThumb,
-		EmbedMeta:    s.Capture.EmbedMeta,
-		SponsorBlk:   s.Capture.SponsorBlk,
+		EmbedThumb:        s.Capture.EmbedThumb,
+		EmbedMeta:         s.Capture.EmbedMeta,
+		SponsorBlk:        s.Capture.SponsorBlk,
+		YTPlaylistMode:    s.Capture.YTPlaylistMode,
+		YTPlaylistItems:   s.Capture.YTPlaylistItems,
+		YTPlaylistReverse: s.Capture.YTPlaylistReverse,
 		GDLOrig:      s.Capture.GDLOrig,
 		GDLUgoira:    s.Capture.GDLUgoira,
 		GDLJSON:      s.Capture.GDLJSON,
@@ -575,9 +628,12 @@ func (s *AppState) StartEditPreset(p *Preset) {
 		YTContainer:  ytCnt,
 		SubMode:      subMode,
 		SubLangs:     langs,
-		EmbedThumb:   p.EmbedThumb,
-		EmbedMeta:    p.EmbedMeta,
-		SponsorBlk:   p.SponsorBlk,
+		EmbedThumb:        p.EmbedThumb,
+		EmbedMeta:         p.EmbedMeta,
+		SponsorBlk:        p.SponsorBlk,
+		YTPlaylistMode:    p.YTPlaylistMode,
+		YTPlaylistItems:   p.YTPlaylistItems,
+		YTPlaylistReverse: p.YTPlaylistReverse,
 		GDLOrig:      p.GDLOrig,
 		GDLUgoira:    p.GDLUgoira,
 		GDLJSON:      p.GDLJSON,
@@ -620,9 +676,12 @@ func (s *AppState) SavePresetEditor() bool {
 		YTContainer:  ed.YTContainer,
 		SubMode:      ed.SubMode,
 		SubLangs:     langs,
-		EmbedThumb:   ed.EmbedThumb,
-		EmbedMeta:    ed.EmbedMeta,
-		SponsorBlk:   ed.SponsorBlk,
+		EmbedThumb:        ed.EmbedThumb,
+		EmbedMeta:         ed.EmbedMeta,
+		SponsorBlk:        ed.SponsorBlk,
+		YTPlaylistMode:    ed.YTPlaylistMode,
+		YTPlaylistItems:   strings.TrimSpace(ed.YTPlaylistItems),
+		YTPlaylistReverse: ed.YTPlaylistReverse,
 		GDLOrig:      ed.GDLOrig,
 		GDLUgoira:    ed.GDLUgoira,
 		GDLJSON:      ed.GDLJSON,

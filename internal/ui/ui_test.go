@@ -55,14 +55,15 @@ func TestRenderAllViews(t *testing.T) {
 	s.Capture.HistoryOpen = false
 
 	// Test Save-From-Capture -> Preset Editor -> Save -> Edit -> Delete -> Restore Defaults
+	baseCount := len(model.DefaultPresets())
 	s.StartNewPresetFromCapture()
 	tester.Frame()
 	if s.ActiveView != model.ViewPresets || !s.PresetEditor.Open || !tester.HasText("保存预设 ✓") {
 		t.Fatalf("expected preset editor to open from capture")
 	}
 	s.PresetEditor.Name = "测试自定义预设"
-	if !s.SavePresetEditor() || len(s.Presets) != 5 {
-		t.Fatalf("expected new preset to be saved (len=%d)", len(s.Presets))
+	if !s.SavePresetEditor() || len(s.Presets) != baseCount+1 {
+		t.Fatalf("expected new preset to be saved (len=%d, want %d)", len(s.Presets), baseCount+1)
 	}
 	tester.Frame()
 
@@ -78,12 +79,12 @@ func TestRenderAllViews(t *testing.T) {
 
 	s.StartEditPreset(s.Presets[len(s.Presets)-1])
 	tester.Frame()
-	if !s.DeleteEditingPreset() || len(s.Presets) != 4 {
-		t.Fatalf("expected custom preset to be deleted (len=%d)", len(s.Presets))
+	if !s.DeleteEditingPreset() || len(s.Presets) != baseCount {
+		t.Fatalf("expected custom preset to be deleted (len=%d, want %d)", len(s.Presets), baseCount)
 	}
 	s.RestoreDefaultPresets()
-	if len(s.Presets) != 4 {
-		t.Fatalf("expected 4 default presets after restore, got %d", len(s.Presets))
+	if len(s.Presets) != baseCount {
+		t.Fatalf("expected %d default presets after restore, got %d", baseCount, len(s.Presets))
 	}
 
 	// 02 Queue, 03 Sync, 04 Presets, 05 SYS
@@ -152,7 +153,19 @@ func TestSnapshotViews(t *testing.T) {
 		if st.Capture.Engine == model.EngineGalleryDL {
 			return `gallery-dl -d "D:/Downloads/StashMaid" --ugoira-conv mp4 --download-archive "D:/Downloads/StashMaid/.archives/pixiv_12345678.sqlite" --cookies-from-browser chrome "https://www.pixiv.net/users/12345678"`
 		}
+		if st.Capture.YTPlaylistMode == "yes" {
+			return `yt-dlp -f "bestvideo[height<=2160]+bestaudio/best" --merge-output-format mkv --yes-playlist -o "%(playlist_title)s/%(playlist_index)03d - %(title)s [%(id)s].%(ext)s" "https://www.youtube.com/playlist?list=PL1234567890"`
+		}
 		return `yt-dlp -f "bestvideo[height<=2160]+bestaudio/best" --merge-output-format mkv --embed-subs --embed-thumbnail --embed-metadata --cookies-from-browser chrome "https://x.com/baboratory/media"`
+	}
+	s.Handlers.BuildPathPreview = func(st *model.AppState) string {
+		if st.Capture.Engine == model.EngineYTDLP {
+			if st.Capture.YTTpl == model.DefaultYTPlaylistTpl {
+				return `D:/Downloads/StashMaid/Space Documentaries/001 - Black Holes Explained [dQw4w9WgXcQ].mkv`
+			}
+			return `D:/Downloads/StashMaid/Kurzgesagt/20261114 - Black Holes Explained [dQw4w9WgXcQ].mkv`
+		}
+		return `D:/Downloads/StashMaid/pixiv/Miv4t/124908112_p01.png`
 	}
 
 	tester := mui.NewTester(func(c *mui.Context) {
@@ -190,6 +203,12 @@ func TestSnapshotViews(t *testing.T) {
 	s.Capture.ArchiveCount = 95
 	s.Capture.Cookies = "firefox"
 	save("snap_01_capture_yt_dual.png")
+
+	s.ApplyPreset("p5")
+	s.Capture.URL = "https://www.youtube.com/playlist?list=PL1234567890"
+	s.Capture.InlineOpen = true
+	s.Capture.Cookies = "firefox"
+	save("snap_01_capture_playlist.png")
 	s.Capture.InlineOpen = false
 
 	s.Capture.HistoryOpen = true

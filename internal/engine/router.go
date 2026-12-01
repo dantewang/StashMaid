@@ -10,6 +10,7 @@ import (
 type RouteResult struct {
 	Engine        model.EngineKind
 	DualSupported bool
+	IsPlaylist    bool
 	SourceKey     string
 	Label         string
 }
@@ -73,6 +74,7 @@ func RouteURL(raw string) RouteResult {
 	if pathTrim != "" {
 		parts = strings.Split(pathTrim, "/")
 	}
+	isPlaylist := detectPlaylistURL(host, u.Path, u.RawQuery)
 
 	for _, g := range galleryOnlyHosts {
 		if host == g || strings.HasSuffix(host, "."+g) {
@@ -80,6 +82,7 @@ func RouteURL(raw string) RouteResult {
 			return RouteResult{
 				Engine:        model.EngineGalleryDL,
 				DualSupported: false,
+				IsPlaylist:    isPlaylist,
 				SourceKey:     key,
 				Label:         buildLabel(host, parts),
 			}
@@ -100,6 +103,7 @@ func RouteURL(raw string) RouteResult {
 			return RouteResult{
 				Engine:        def,
 				DualSupported: true,
+				IsPlaylist:    isPlaylist,
 				SourceKey:     key,
 				Label:         buildLabel(host, parts),
 			}
@@ -110,15 +114,41 @@ func RouteURL(raw string) RouteResult {
 	return RouteResult{
 		Engine:        model.EngineYTDLP,
 		DualSupported: false,
+		IsPlaylist:    isPlaylist,
 		SourceKey:     key,
 		Label:         buildLabel(host, parts),
 	}
+}
+
+func detectPlaylistURL(host, rawPath, rawQuery string) bool {
+	lowerPath := strings.ToLower(rawPath)
+	if host == "youtube.com" || strings.HasSuffix(host, ".youtube.com") || host == "youtu.be" {
+		if strings.HasPrefix(lowerPath, "/playlist") {
+			return true
+		}
+		if q, err := url.ParseQuery(rawQuery); err == nil && strings.TrimSpace(q.Get("list")) != "" {
+			return true
+		}
+	}
+	if host == "bilibili.com" || strings.HasSuffix(host, ".bilibili.com") || host == "b23.tv" {
+		for _, seg := range []string{"/medialist/", "/favlist", "/collectiondetail", "/lists/"} {
+			if strings.Contains(lowerPath, seg) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func buildSourceKey(host string, parts []string, rawQuery string) string {
 	site := strings.Split(host, ".")[0]
 	if site == "twitter" {
 		site = "x"
+	}
+	if q, err := url.ParseQuery(rawQuery); err == nil {
+		if listID := strings.TrimSpace(q.Get("list")); listID != "" {
+			return sanitizeKey(site + "_pl_" + listID)
+		}
 	}
 	if len(parts) >= 2 && (parts[0] == "users" || parts[0] == "channel" || parts[0] == "c") {
 		return sanitizeKey(site + "_" + parts[0] + "_" + parts[1])

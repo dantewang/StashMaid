@@ -181,7 +181,8 @@ func renderInlineParamsCard(c *mui.Context, s *model.AppState) {
 	NotchCard(c, false, func() {
 		if s.Capture.Engine == model.EngineYTDLP {
 			renderYTDLPParamRows(c, &s.Capture.YTFormat, &s.Capture.YTContainer, &s.Capture.SubMode, &s.Capture.SubLangs,
-				&s.Capture.EmbedThumb, &s.Capture.EmbedMeta, &s.Capture.SponsorBlk, markDirty)
+				&s.Capture.EmbedThumb, &s.Capture.EmbedMeta, &s.Capture.SponsorBlk,
+				&s.Capture.YTPlaylistMode, &s.Capture.YTPlaylistItems, &s.Capture.YTPlaylistReverse, markDirty)
 		} else {
 			renderGDLParamRows(c, &s.Capture.GDLOrig, &s.Capture.GDLUgoira, &s.Capture.GDLJSON, &s.Capture.GDLSubdir,
 				&s.Capture.GDLRange, &s.Capture.GDLFilter, markDirty)
@@ -196,7 +197,8 @@ func renderInlineParamsCard(c *mui.Context, s *model.AppState) {
 				if s.Capture.Engine == model.EngineGalleryDL {
 					tplPtr = &s.Capture.GDLTpl
 				}
-				LightInput(c, tplPtr, "输出文件名模板...", HeightCtrl, "点击下方字段快捷插入", markDirty)
+				renderOrgSchemes(c, s.Capture.Engine, tplPtr, markDirty)
+				LightInput(c, tplPtr, "输出文件名模板...", HeightCtrl, "点击上方方案一键套用，或点击下方字段快捷插入", markDirty)
 				renderTemplateTokens(c, s.Capture.Engine, tplPtr, markDirty)
 				mui.Row(c).FillWidth().Height(HeightCtrl).PaddingX(12).AlignItems(mui.Center).Background(ColWhiteOff).Children(func() {
 					mui.Text(c, pathPreview).FontSize(12).TextColor(ColLightMuted).MaxLines(1).Ellipsis("...")
@@ -270,7 +272,7 @@ func renderInlineParamsCard(c *mui.Context, s *model.AppState) {
 	})
 }
 
-func renderYTDLPParamRows(c *mui.Context, ytFormat, ytContainer, subMode *string, subLangs *map[string]bool, embedThumb, embedMeta, sponsorBlk *bool, onDirty func()) {
+func renderYTDLPParamRows(c *mui.Context, ytFormat, ytContainer, subMode *string, subLangs *map[string]bool, embedThumb, embedMeta, sponsorBlk *bool, playlistMode, playlistItems *string, playlistReverse *bool, onDirty func()) {
 	touch := func() {
 		if onDirty != nil {
 			onDirty()
@@ -373,6 +375,38 @@ func renderYTDLPParamRows(c *mui.Context, ytFormat, ytContainer, subMode *string
 			})
 		})
 	})
+
+	rowDivider(c)
+
+	// Playlist Ordering & Selection
+	paramRow(c, "列表控制", func() {
+		mui.Row(c).FillWidth().Gap(8).AlignItems(mui.Center).Children(func() {
+			mui.Row(c).Gap(6).Children(func() {
+				plModes := []struct {
+					val   string
+					label string
+					tip   string
+				}{
+					{"", "自动", "按 URL 自动判断播放列表或单视频"},
+					{"yes", "整表下载", "--yes-playlist 强制按播放列表抓取"},
+					{"no", "仅单视频", "--no-playlist 即使 URL 含 list= 也只抓当前视频"},
+				}
+				for _, m := range plModes {
+					LightToggle(c, m.label, *playlistMode == m.val, HeightCtrl, m.tip, func() {
+						*playlistMode = m.val
+						touch()
+					})
+				}
+				LightToggle(c, "倒序编号", *playlistReverse, HeightCtrl, "--playlist-reverse 从列表末尾倒序抓取与编号", func() {
+					*playlistReverse = !*playlistReverse
+					touch()
+				})
+			})
+			mui.Column(c).Grow(1).Children(func() {
+				LightInput(c, playlistItems, "范围 (例: 1-20,25)", HeightCtrl, "--playlist-items 仅下载指定序号条目", touch)
+			})
+		})
+	})
 }
 
 func renderGDLParamRows(c *mui.Context, gdlOrig, gdlUgoira, gdlJSON, gdlSubdir *bool, gdlRange, gdlFilter *string, onDirty func()) {
@@ -417,8 +451,41 @@ func renderGDLParamRows(c *mui.Context, gdlOrig, gdlUgoira, gdlJSON, gdlSubdir *
 	})
 }
 
+func renderOrgSchemes(c *mui.Context, engine model.EngineKind, tplPtr *string, onDirty func()) {
+	type scheme struct {
+		label string
+		tpl   string
+		tip   string
+	}
+	var schemes []scheme
+	if engine == model.EngineYTDLP {
+		schemes = []scheme{
+			{"按作者/日期", model.DefaultYTTpl, "按上传者分目录，日期+标题命名"},
+			{"列表/001序号", model.DefaultYTPlaylistTpl, "按播放列表建文件夹，文件名前加 001/002 按序排列"},
+			{"作者/列表/序号", model.DefaultYTAuthorPlaylistTpl, "作者目录 -> 播放列表子目录 -> 001 按序文件名"},
+			{"智能兼容", model.DefaultYTSmartTpl, "播放列表自动带子目录与 001 序号，单视频直接落入作者目录"},
+		}
+	} else {
+		schemes = []scheme{
+			{"站点/作者/作品", model.DefaultGDLTpl, "按站点/作者分目录，作品 ID + 页码命名"},
+			{"作品分夹", model.DefaultGDLSubdirTpl, "每部多图作品单独建子文件夹（适合漫画/画集）"},
+			{"按日期归档", model.DefaultGDLDateTpl, "按发布日期 + 作品 ID 前缀排序"},
+		}
+	}
+	mui.Row(c).Gap(6).Wrap().Children(func() {
+		for _, sc := range schemes {
+			LightToggle(c, sc.label, *tplPtr == sc.tpl, HeightCtrl, sc.tip, func() {
+				*tplPtr = sc.tpl
+				if onDirty != nil {
+					onDirty()
+				}
+			})
+		}
+	})
+}
+
 func renderTemplateTokens(c *mui.Context, engine model.EngineKind, tplPtr *string, onDirty func()) {
-	tokens := []string{"%(uploader)s", "%(title)s", "%(id)s", "%(upload_date)s", "%(ext)s"}
+	tokens := []string{"%(uploader)s", "%(playlist_title)s", "%(playlist_index)03d", "%(title)s", "%(id)s", "%(upload_date)s", "%(ext)s"}
 	if engine == model.EngineGalleryDL {
 		tokens = []string{"{category}", "{user[name]}", "{id}", "{num:>02}", "{extension}"}
 	}

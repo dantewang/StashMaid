@@ -318,8 +318,17 @@ func refreshCaptureRoute(state *model.AppState, raw string, autoSelectPreset boo
 	}
 	if autoSelectPreset || !state.Capture.Modified {
 		state.Capture.Engine = chosen
-		if pid := state.FirstPresetForEngine(chosen); pid != "" {
-			state.Capture.ActivePreset = pid
+		var pid string
+		if res.IsPlaylist && chosen == model.EngineYTDLP {
+			pid = state.FirstPlaylistPreset()
+		} else {
+			pid = state.FirstPresetForEngine(chosen)
+		}
+		if pid != "" {
+			state.ApplyPreset(pid)
+			state.Capture.DualSupported = res.DualSupported
+			state.Capture.SourceKey = res.SourceKey
+			state.Capture.Engine = chosen
 		}
 	}
 	archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, state.Capture.Engine, res.SourceKey)

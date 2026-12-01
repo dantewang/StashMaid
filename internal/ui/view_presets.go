@@ -168,7 +168,8 @@ func renderPresetEditor(c *mui.Context, s *model.AppState) {
 
 		if ed.Engine == model.EngineYTDLP {
 			renderYTDLPParamRows(c, &ed.YTFormat, &ed.YTContainer, &ed.SubMode, &ed.SubLangs,
-				&ed.EmbedThumb, &ed.EmbedMeta, &ed.SponsorBlk, nil)
+				&ed.EmbedThumb, &ed.EmbedMeta, &ed.SponsorBlk,
+				&ed.YTPlaylistMode, &ed.YTPlaylistItems, &ed.YTPlaylistReverse, nil)
 		} else {
 			renderGDLParamRows(c, &ed.GDLOrig, &ed.GDLUgoira, &ed.GDLJSON, &ed.GDLSubdir,
 				&ed.GDLRange, &ed.GDLFilter, nil)
@@ -194,7 +195,8 @@ func renderPresetEditor(c *mui.Context, s *model.AppState) {
 
 		paramRow(c, "命名模板", func() {
 			mui.Column(c).FillWidth().Gap(8).Children(func() {
-				LightInput(c, &ed.OutputTpl, "留空则使用引擎默认命名模板", HeightCtrl, "自定义输出路径与文件名模板", nil)
+				renderOrgSchemes(c, ed.Engine, &ed.OutputTpl, nil)
+				LightInput(c, &ed.OutputTpl, "留空则使用引擎默认命名模板", HeightCtrl, "点击上方方案一键套用，或自定义输出路径与文件名模板", nil)
 				renderTemplateTokens(c, ed.Engine, &ed.OutputTpl, nil)
 			})
 		})

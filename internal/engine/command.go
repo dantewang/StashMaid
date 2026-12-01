@@ -82,6 +82,18 @@ func BuildCommand(s *model.AppState, urlOverride string, engineOverride model.En
 		if c.SponsorBlk {
 			args = append(args, "--sponsorblock-remove", "default")
 		}
+		switch c.YTPlaylistMode {
+		case "yes":
+			args = append(args, "--yes-playlist")
+		case "no":
+			args = append(args, "--no-playlist")
+		}
+		if items := strings.TrimSpace(c.YTPlaylistItems); items != "" {
+			args = append(args, "--playlist-items", items)
+		}
+		if c.YTPlaylistReverse {
+			args = append(args, "--playlist-reverse")
+		}
 		if c.ArchiveEnabled {
 			arch := ArchiveFilePath(s.Settings.ArchiveDir, c.ArchiveScope, model.EngineYTDLP, sourceKey)
 			args = append(args, "--download-archive", arch)
@@ -217,7 +229,12 @@ func ResolvePathPreview(s *model.AppState) string {
 			"%(upload_date)s", "20261114",
 			"%(title)s", "Black Holes Explained",
 			"%(id)s", "dQw4w9WgXcQ",
-			"%(playlist_title)s", "Space",
+			"%(playlist_title&{}/|)s", "Space Documentaries/",
+			"%(playlist_index&{:03d} - |)s", "001 - ",
+			"%(playlist_title)s", "Space Documentaries",
+			"%(playlist_index)03d", "001",
+			"%(playlist_index)s", "1",
+			"%(playlist_autonumber)03d", "001",
 			"%(ext)s", ext,
 		)
 		return root + "/" + r.Replace(nonEmpty(s.Capture.YTTpl, "%(title)s.%(ext)s"))
@@ -227,6 +244,7 @@ func ResolvePathPreview(s *model.AppState) string {
 		"{user[name]}", "Miv4t",
 		"{id}", "124908112",
 		"{title}", "Sunset",
+		"{date:%Y-%m-%d}", "2026-11-14",
 		"{num:>02}", "01",
 		"{extension}", "png",
 	)

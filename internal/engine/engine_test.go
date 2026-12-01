@@ -97,6 +97,50 @@ func TestCountTextArchive(t *testing.T) {
 	}
 }
 
+func TestRouteURLPlaylist(t *testing.T) {
+	cases := []struct {
+		url      string
+		wantKey  string
+		wantList bool
+	}{
+		{"https://www.youtube.com/playlist?list=PL1234567890", "youtube_pl_pl1234567890", true},
+		{"https://www.youtube.com/watch?v=abc123&list=PL123", "youtube_pl_pl123", true},
+		{"https://www.bilibili.com/medialist/play/ml12345", "bilibili_medialist", true},
+		{"https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube_v_dqw4w9wgxcq", false},
+	}
+	for _, tc := range cases {
+		got := RouteURL(tc.url)
+		if got.IsPlaylist != tc.wantList {
+			t.Errorf("RouteURL(%q).IsPlaylist = %v, want %v", tc.url, got.IsPlaylist, tc.wantList)
+		}
+		if got.SourceKey != tc.wantKey {
+			t.Errorf("RouteURL(%q).SourceKey = %q, want %q", tc.url, got.SourceKey, tc.wantKey)
+		}
+	}
+}
+
+func TestBuildCommandPlaylistPreset(t *testing.T) {
+	s := model.NewDefaultState()
+	s.ApplyPreset("p5")
+	s.Capture.URL = "https://www.youtube.com/playlist?list=PL123"
+	s.Capture.SourceKey = "youtube_pl_pl123"
+	s.Capture.YTPlaylistItems = "1-10"
+	s.Capture.YTPlaylistReverse = true
+
+	_, args := BuildCommand(s, "", "", "")
+	joined := strings.Join(args, " ")
+	for _, must := range []string{
+		"--yes-playlist",
+		"--playlist-items 1-10",
+		"--playlist-reverse",
+		"-o %(playlist_title)s/%(playlist_index)03d - %(title)s [%(id)s].%(ext)s",
+	} {
+		if !strings.Contains(joined, must) {
+			t.Errorf("playlist args %q missing %q", joined, must)
+		}
+	}
+}
+
 func TestResolvePathPreview(t *testing.T) {
 	s := model.NewDefaultState()
 	s.Settings.DownloadDir = `D:\Downloads\StashMaid`
@@ -105,6 +149,13 @@ func TestResolvePathPreview(t *testing.T) {
 	p := ResolvePathPreview(s)
 	if !strings.HasSuffix(p, ".mkv") || !strings.Contains(p, "Kurzgesagt") {
 		t.Fatalf("unexpected path preview: %q", p)
+	}
+
+	s.Capture.YTTpl = model.DefaultYTPlaylistTpl
+	pl := ResolvePathPreview(s)
+	wantSuffix := "Space Documentaries/001 - Black Holes Explained [dQw4w9WgXcQ].mkv"
+	if !strings.HasSuffix(pl, wantSuffix) {
+		t.Fatalf("playlist path preview = %q, want suffix %q", pl, wantSuffix)
 	}
 }
 
