@@ -87,7 +87,11 @@ func main() {
 			if sourceKey == "" {
 				sourceKey = route.SourceKey
 			}
-			bin, args := engine.BuildCommand(state, rawURL, state.Capture.Engine, sourceKey)
+			bin, args, cleanup, err := engine.PrepareCommand(state, rawURL, state.Capture.Engine, sourceKey)
+			if err != nil {
+				state.StatusMsg = "生成命令配置失败: " + err.Error()
+				return
+			}
 			archPath := ""
 			if state.Capture.ArchiveEnabled {
 				archPath = engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, state.Capture.Engine, sourceKey)
@@ -112,7 +116,7 @@ func main() {
 			state.ActiveView = model.ViewQueue
 			saveCfg()
 
-			runner.Enqueue(task, bin, args, archPath, syncID)
+			runner.Enqueue(task, bin, args, archPath, syncID, cleanup)
 		},
 		OnToggleTask: func(id string) {
 			for _, t := range state.Tasks {
@@ -125,12 +129,16 @@ func main() {
 				}
 				if t.Status == model.TaskPaused || t.Status == model.TaskFailed {
 					route := engine.RouteURL(t.URL)
-					bin, args := engine.BuildCommand(state, t.URL, t.Engine, route.SourceKey)
+					bin, args, cleanup, err := engine.PrepareCommand(state, t.URL, t.Engine, route.SourceKey)
+					if err != nil {
+						state.StatusMsg = "生成命令配置失败: " + err.Error()
+						return
+					}
 					archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, t.Engine, route.SourceKey)
 					t.Status = model.TaskQueued
 					t.Progress = 0
 					t.ETA = "排队中"
-					runner.Enqueue(t, bin, args, archPath, "")
+					runner.Enqueue(t, bin, args, archPath, "", cleanup)
 				}
 				return
 			}
@@ -319,19 +327,31 @@ func refreshCaptureRoute(state *model.AppState, raw string, autoSelectPreset boo
 		}
 	}
 	if autoSelectPreset || !state.Capture.Modified {
+		var curPreset *model.Preset
+		for _, p := range state.Presets {
+			if p.ID == state.Capture.ActivePreset {
+				curPreset = p
+				break
+			}
+		}
+
+		needSwitch := curPreset == nil || curPreset.Engine != chosen ||
+			(res.IsPlaylist && chosen == model.EngineYTDLP && curPreset.ID == "p1")
+
+		if needSwitch {
+			var pid string
+			if res.IsPlaylist && chosen == model.EngineYTDLP {
+				pid = state.FirstPlaylistPreset()
+			} else {
+				pid = state.FirstPresetForEngine(chosen)
+			}
+			if pid != "" {
+				state.ApplyPreset(pid)
+			}
+		}
+		state.Capture.DualSupported = res.DualSupported
+		state.Capture.SourceKey = res.SourceKey
 		state.Capture.Engine = chosen
-		var pid string
-		if res.IsPlaylist && chosen == model.EngineYTDLP {
-			pid = state.FirstPlaylistPreset()
-		} else {
-			pid = state.FirstPresetForEngine(chosen)
-		}
-		if pid != "" {
-			state.ApplyPreset(pid)
-			state.Capture.DualSupported = res.DualSupported
-			state.Capture.SourceKey = res.SourceKey
-			state.Capture.Engine = chosen
-		}
 	}
 	archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, state.Capture.Engine, res.SourceKey)
 	state.Capture.ArchiveCount = engine.CountArchive(archPath, state.Capture.Engine)
@@ -360,9 +380,14 @@ func startSyncForID(state *model.AppState, runner *engine.Runner, id string) {
 		savedScope := state.Capture.ArchiveScope
 		state.Capture.ArchiveEnabled = true
 		state.Capture.ArchiveScope = "source"
-		bin, args := engine.BuildCommand(state, src.URL, src.Engine, src.SourceKey)
+		bin, args, cleanup, err := engine.PrepareCommand(state, src.URL, src.Engine, src.SourceKey)
 		state.Capture.ArchiveEnabled = savedArch
 		state.Capture.ArchiveScope = savedScope
+		if err != nil {
+			src.Checking = false
+			state.StatusMsg = "生成同步配置失败: " + err.Error()
+			return
+		}
 
 		archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, "source", src.Engine, src.SourceKey)
 		task := &model.TaskItem{
@@ -378,7 +403,7 @@ func startSyncForID(state *model.AppState, runner *engine.Runner, id string) {
 			OutDir:   state.Settings.DownloadDir,
 		}
 		state.Tasks = append([]*model.TaskItem{task}, state.Tasks...)
-		runner.Enqueue(task, bin, args, archPath, src.ID)
+		runner.Enqueue(task, bin, args, archPath, src.ID, cleanup)
 		return
 	}
 }

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"stashmaid/internal/model"
@@ -67,6 +68,7 @@ func TestBuildCommandGalleryDL(t *testing.T) {
 	s.Capture.SourceKey = "pixiv_users_12345678"
 	s.Capture.GDLRange = "1-20"
 	s.Capture.GDLJSON = true
+	s.Capture.GDLTpl = model.DefaultGDLSubdirTpl
 
 	bin, args := BuildCommand(s, "", "", "")
 	if !strings.Contains(bin, "gallery-dl") {
@@ -74,15 +76,91 @@ func TestBuildCommandGalleryDL(t *testing.T) {
 	}
 	joined := strings.Join(args, " ")
 	for _, must := range []string{
-		"--ugoira-conv mp4",
-		"--write-metadata",
+		"--config-json <auto:gallery-dl.json>",
 		"--range 1-20",
-		"--download-archive",
-		"gdl_pixiv_users_12345678.sqlite",
 	} {
 		if !strings.Contains(joined, must) {
 			t.Errorf("gallery-dl args %q missing %q", joined, must)
 		}
+	}
+	for _, forbidden := range []string{"-o directory=", "--ugoira-conv", "--write-metadata", "--download-archive"} {
+		if strings.Contains(joined, forbidden) {
+			t.Errorf("gallery-dl args %q should not contain %q", joined, forbidden)
+		}
+	}
+
+	rawCfg, err := BuildGalleryDLConfig(s, s.Capture.SourceKey)
+	if err != nil {
+		t.Fatalf("BuildGalleryDLConfig failed: %v", err)
+	}
+	var parsed struct {
+		Extractor struct {
+			BaseDir        string           `json:"base-directory"`
+			Directory      []string         `json:"directory"`
+			Filename       string           `json:"filename"`
+			Archive        string           `json:"archive"`
+			Ugoira         string           `json:"ugoira"`
+			Postprocessors []map[string]any `json:"postprocessors"`
+		} `json:"extractor"`
+	}
+	if err := json.Unmarshal(rawCfg, &parsed); err != nil {
+		t.Fatalf("invalid gallery-dl JSON config: %v\n%s", err, rawCfg)
+	}
+	wantDir := []string{"{category}", "{user[name]}", "{id} - {title}"}
+	if len(parsed.Extractor.Directory) != len(wantDir) {
+		t.Fatalf("directory = %v, want %v", parsed.Extractor.Directory, wantDir)
+	}
+	for i := range wantDir {
+		if parsed.Extractor.Directory[i] != wantDir[i] {
+			t.Fatalf("directory[%d] = %q, want %q", i, parsed.Extractor.Directory[i], wantDir[i])
+		}
+	}
+	if parsed.Extractor.Filename != "{num:>02}.{extension}" {
+		t.Fatalf("filename = %q, want {num:>02}.{extension}", parsed.Extractor.Filename)
+	}
+	if !strings.Contains(parsed.Extractor.Archive, "gdl_pixiv_users_12345678.sqlite") {
+		t.Fatalf("archive = %q, missing expected sqlite filename", parsed.Extractor.Archive)
+	}
+	if parsed.Extractor.Ugoira != "original" {
+		t.Fatalf("ugoira = %q, want original", parsed.Extractor.Ugoira)
+	}
+	if len(parsed.Extractor.Postprocessors) != 2 {
+		t.Fatalf("expected 2 postprocessors (ugoira + metadata), got %d", len(parsed.Extractor.Postprocessors))
+	}
+	if parsed.Extractor.Postprocessors[0]["name"] != "ugoira" || parsed.Extractor.Postprocessors[0]["extension"] != "mp4" {
+		t.Fatalf("unexpected ugoira postprocessor: %+v", parsed.Extractor.Postprocessors[0])
+	}
+	if parsed.Extractor.Postprocessors[1]["name"] != "metadata" || parsed.Extractor.Postprocessors[1]["mode"] != "json" {
+		t.Fatalf("unexpected metadata postprocessor: %+v", parsed.Extractor.Postprocessors[1])
+	}
+}
+
+func TestPrepareCommandGalleryDLWritesAndCleansTempConfig(t *testing.T) {
+	s := model.NewDefaultState()
+	s.ApplyPreset("p3")
+	s.Capture.URL = "https://www.pixiv.net/users/12345678"
+	s.Capture.SourceKey = "pixiv_users_12345678"
+
+	_, args, cleanup, err := PrepareCommand(s, "", "", "")
+	if err != nil {
+		t.Fatalf("PrepareCommand failed: %v", err)
+	}
+	var cfgPath string
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "--config-json" {
+			cfgPath = args[i+1]
+			break
+		}
+	}
+	if cfgPath == "" || cfgPath == "<auto:gallery-dl.json>" {
+		t.Fatalf("expected real temp path for --config-json, got %q", cfgPath)
+	}
+	if _, err := os.Stat(cfgPath); err != nil {
+		t.Fatalf("expected temp config file at %q: %v", cfgPath, err)
+	}
+	cleanup()
+	if _, err := os.Stat(cfgPath); !os.IsNotExist(err) {
+		t.Fatalf("expected temp config file %q to be deleted after cleanup", cfgPath)
 	}
 }
 

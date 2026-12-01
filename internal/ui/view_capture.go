@@ -422,7 +422,7 @@ func renderGDLParamRows(c *mui.Context, gdlOrig, gdlUgoira, gdlJSON, gdlSubdir *
 				*gdlOrig = !*gdlOrig
 				touch()
 			})
-			LightToggle(c, "Ugoira -> MP4", *gdlUgoira, HeightCtrl, "--ugoira-conv mp4", func() {
+			LightToggle(c, "Ugoira -> MP4", *gdlUgoira, HeightCtrl, "转换 Pixiv 动图为 MP4 (gallery-dl ugoira postprocessor)", func() {
 				*gdlUgoira = !*gdlUgoira
 				touch()
 			})

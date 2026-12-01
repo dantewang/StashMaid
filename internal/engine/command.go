@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"stashmaid/internal/model"
@@ -9,8 +11,118 @@ import (
 )
 
 // BuildCommand constructs the binary path and CLI argument slice for the active
-// engine and current capture settings.
+// engine and current capture settings without creating temporary files.
 func BuildCommand(s *model.AppState, urlOverride string, engineOverride model.EngineKind, sourceKeyOverride string) (string, []string) {
+	return buildCommandInternal(s, urlOverride, engineOverride, sourceKeyOverride, "")
+}
+
+// PrepareCommand builds the command and, for gallery-dl, writes a temporary JSON
+// config file passed via --config-json. The returned cleanup func removes it.
+func PrepareCommand(s *model.AppState, urlOverride string, engineOverride model.EngineKind, sourceKeyOverride string) (string, []string, func(), error) {
+	eng := s.Capture.Engine
+	if engineOverride != "" {
+		eng = engineOverride
+	}
+	sourceKey := s.Capture.SourceKey
+	if sourceKeyOverride != "" {
+		sourceKey = sourceKeyOverride
+	}
+	if eng == model.EngineGalleryDL {
+		cfgPath, cleanup, err := WriteGalleryDLConfig(s, sourceKey)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		bin, args := buildCommandInternal(s, urlOverride, engineOverride, sourceKeyOverride, cfgPath)
+		return bin, args, cleanup, nil
+	}
+	bin, args := buildCommandInternal(s, urlOverride, engineOverride, sourceKeyOverride, "")
+	return bin, args, func() {}, nil
+}
+
+// BuildGalleryDLConfig generates a gallery-dl JSON configuration document from
+// the current capture and settings state so nested quotes/lists never hit CLI parsing.
+func BuildGalleryDLConfig(s *model.AppState, sourceKey string) ([]byte, error) {
+	c := s.Capture
+	ext := map[string]any{}
+
+	if strings.TrimSpace(s.Settings.DownloadDir) != "" {
+		ext["base-directory"] = s.Settings.DownloadDir
+	}
+	if tpl := strings.TrimSpace(c.GDLTpl); tpl != "" {
+		norm := strings.ReplaceAll(tpl, "\\", "/")
+		var parts []string
+		for _, seg := range strings.Split(norm, "/") {
+			if seg != "" && seg != "." {
+				parts = append(parts, seg)
+			}
+		}
+		if len(parts) > 1 {
+			ext["directory"] = parts[:len(parts)-1]
+		}
+		if len(parts) >= 1 {
+			ext["filename"] = parts[len(parts)-1]
+		}
+	}
+	if c.ArchiveEnabled {
+		ext["archive"] = ArchiveFilePath(s.Settings.ArchiveDir, c.ArchiveScope, model.EngineGalleryDL, sourceKey)
+	}
+
+	var postprocessors []map[string]any
+	if c.GDLUgoira {
+		ext["ugoira"] = "original"
+		pp := map[string]any{
+			"name":                "ugoira",
+			"extension":           "mp4",
+			"ffmpeg-args":         []string{"-c:v", "libx264", "-b:v", "5M", "-pix_fmt", "yuv420p", "-an"},
+			"libx264-prevent-odd": true,
+			"whitelist":           []string{"pixiv", "danbooru"},
+		}
+		if ff, ok := s.Binaries["ffmpeg"]; ok && ff.Found && ff.Path != "" {
+			pp["ffmpeg-location"] = ff.Path
+		}
+		postprocessors = append(postprocessors, pp)
+	}
+	if c.GDLJSON {
+		postprocessors = append(postprocessors, map[string]any{
+			"name": "metadata",
+			"mode": "json",
+		})
+	}
+	if len(postprocessors) > 0 {
+		ext["postprocessors"] = postprocessors
+	}
+
+	root := map[string]any{
+		"extractor": ext,
+	}
+	return json.MarshalIndent(root, "", "  ")
+}
+
+// WriteGalleryDLConfig writes BuildGalleryDLConfig to a temporary file and returns
+// its path and a cleanup function that deletes it.
+func WriteGalleryDLConfig(s *model.AppState, sourceKey string) (string, func(), error) {
+	data, err := BuildGalleryDLConfig(s, sourceKey)
+	if err != nil {
+		return "", nil, err
+	}
+	f, err := os.CreateTemp("", "stashmaid-gdl-*.json")
+	if err != nil {
+		return "", nil, err
+	}
+	path := f.Name()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return "", nil, err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return "", nil, err
+	}
+	return path, func() { _ = os.Remove(path) }, nil
+}
+
+func buildCommandInternal(s *model.AppState, urlOverride string, engineOverride model.EngineKind, sourceKeyOverride string, gdlConfigPath string) (string, []string) {
 	c := s.Capture
 	eng := c.Engine
 	if engineOverride != "" {
@@ -111,32 +223,16 @@ func BuildCommand(s *model.AppState, urlOverride string, engineOverride model.En
 		if cfg := strings.TrimSpace(s.Settings.GalleryDLConfigPath); cfg != "" {
 			args = append(args, "--config", cfg)
 		}
-		if c.GDLUgoira {
-			args = append(args, "--ugoira-conv", "mp4")
+		cfgJSON := strings.TrimSpace(gdlConfigPath)
+		if cfgJSON == "" {
+			cfgJSON = "<auto:gallery-dl.json>"
 		}
-		if c.GDLJSON {
-			args = append(args, "--write-metadata")
-		}
+		args = append(args, "--config-json", cfgJSON)
 		if strings.TrimSpace(c.GDLRange) != "" {
 			args = append(args, "--range", strings.TrimSpace(c.GDLRange))
 		}
 		if strings.TrimSpace(c.GDLFilter) != "" {
 			args = append(args, "--filter", strings.TrimSpace(c.GDLFilter))
-		}
-		if c.ArchiveEnabled {
-			arch := ArchiveFilePath(s.Settings.ArchiveDir, c.ArchiveScope, model.EngineGalleryDL, sourceKey)
-			args = append(args, "--download-archive", arch)
-		}
-		if s.Settings.DownloadDir != "" {
-			args = append(args, "-d", s.Settings.DownloadDir)
-		}
-		if tpl := strings.TrimSpace(c.GDLTpl); tpl != "" {
-			dir := filepath.ToSlash(filepath.Dir(tpl))
-			base := filepath.Base(tpl)
-			if dir != "." && dir != "" {
-				args = append(args, "-o", "directory="+fmt.Sprintf(`["%s"]`, strings.ReplaceAll(dir, "/", `","`)))
-			}
-			args = append(args, "-o", "filename="+base)
 		}
 	}
 

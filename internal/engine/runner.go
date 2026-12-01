@@ -43,7 +43,7 @@ func NewRunner(state *model.AppState, update func(fn func()), onSaved func()) *R
 	}
 }
 
-func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archivePath string, syncSourceID string) {
+func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archivePath string, syncSourceID string, cleanup func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.mu.Lock()
 	r.cancels[task.ID] = cancel
@@ -51,6 +51,9 @@ func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archiv
 
 	go func() {
 		defer func() {
+			if cleanup != nil {
+				cleanup()
+			}
 			r.mu.Lock()
 			delete(r.cancels, task.ID)
 			r.mu.Unlock()

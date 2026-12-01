@@ -31,3 +31,34 @@ func TestBothEnginesMissingHelper(t *testing.T) {
 		t.Fatalf("expected BothEnginesMissing() to return true")
 	}
 }
+
+func TestRefreshCaptureRouteKeepsCustomSameEnginePreset(t *testing.T) {
+	s := model.NewDefaultState()
+	s.StartEditPreset(s.Presets[0])
+	s.PresetEditor.EditingID = ""
+	s.PresetEditor.Name = "PIXIV 副本"
+	s.PresetEditor.OutputTpl = model.DefaultGDLSubdirTpl
+	if !s.SavePresetEditor() {
+		t.Fatalf("failed to save custom gallery-dl preset")
+	}
+	custom := s.Presets[len(s.Presets)-1]
+	s.ApplyPreset(custom.ID)
+
+	// Pasting a Pixiv URL matches gallery-dl: must keep custom preset instead of reverting to p3.
+	refreshCaptureRoute(s, "https://www.pixiv.net/users/12345678", true)
+	if s.Capture.ActivePreset != custom.ID {
+		t.Fatalf("ActivePreset = %q, want custom %q", s.Capture.ActivePreset, custom.ID)
+	}
+	if s.Capture.GDLTpl != model.DefaultGDLSubdirTpl {
+		t.Fatalf("GDLTpl = %q, want %q", s.Capture.GDLTpl, model.DefaultGDLSubdirTpl)
+	}
+
+	// Pasting a YouTube URL requires switching engine to yt-dlp.
+	refreshCaptureRoute(s, "https://www.youtube.com/watch?v=dQw4w9WgXcQ", true)
+	if s.Capture.Engine != model.EngineYTDLP {
+		t.Fatalf("Engine = %s, want yt-dlp", s.Capture.Engine)
+	}
+	if s.Capture.ActivePreset == custom.ID {
+		t.Fatalf("expected ActivePreset to switch away from gallery-dl preset on YouTube URL")
+	}
+}
