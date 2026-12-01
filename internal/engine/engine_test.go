@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"stashmaid/internal/model"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRouteURL(t *testing.T) {
@@ -303,4 +305,72 @@ func TestUTF8EnvSetsPythonUTF8(t *testing.T) {
 	if !hasUTF8 || !hasIO {
 		t.Fatalf("expected PYTHONUTF8=1 and PYTHONIOENCODING=utf-8 in %v", got)
 	}
+}
+
+func TestRunnerCancelTerminatesProcessTree(t *testing.T) {
+	s := model.NewDefaultState()
+	s.Settings.DownloadDir = t.TempDir()
+	s.Settings.ArchiveDir = t.TempDir()
+
+	runner := NewRunner(s, func(fn func()) {
+		s.Mu.Lock()
+		defer s.Mu.Unlock()
+		fn()
+	}, nil)
+
+	task := &model.TaskItem{
+		ID:     "cancel-tree-test",
+		Title:  "Cancel Tree",
+		Engine: model.EngineYTDLP,
+		Status: model.TaskQueued,
+	}
+	s.Mu.Lock()
+	s.Tasks = []*model.TaskItem{task}
+	s.Mu.Unlock()
+
+	bin := "sleep"
+	args := []string{"20"}
+	if runtime.GOOS == "windows" {
+		bin = "cmd"
+		args = []string{"/c", "ping", "-n", "20", "127.0.0.1"}
+	}
+
+	runner.Enqueue(task, bin, args, "", "", nil)
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		s.Mu.Lock()
+		st := task.Status
+		s.Mu.Unlock()
+		if st == model.TaskRunning {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	s.Mu.Lock()
+	if task.Status != model.TaskRunning {
+		st := task.Status
+		s.Mu.Unlock()
+		t.Fatalf("task never entered running state (status=%s)", st)
+	}
+	s.Mu.Unlock()
+
+	runner.Cancel(task.ID)
+
+	cancelDeadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(cancelDeadline) {
+		s.Mu.Lock()
+		st := task.Status
+		s.Mu.Unlock()
+		if st == model.TaskPaused {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	s.Mu.Lock()
+	st := task.Status
+	eta := task.ETA
+	s.Mu.Unlock()
+	t.Fatalf("expected task to become paused after Cancel within 4s, got status=%s eta=%q", st, eta)
 }

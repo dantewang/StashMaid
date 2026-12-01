@@ -37,3 +37,11 @@ This log records fixed bugs, their root causes, reusable engineering constraints
   - Always inject `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8` (removing any conflicting case-insensitive overrides) into `cmd.Env` via `utf8Env(os.Environ())` in `internal/engine/runner.go`.
   - In `BuildGalleryDLConfig` (`internal/engine/command.go`), explicitly emit `"output": {"stdout": "utf-8", "stderr": "utf-8"}` so `gallery-dl`'s `configure_standard_streams()` always uses UTF-8.
 - **Regression Tests**: `TestUTF8EnvSetsPythonUTF8` and `TestBuildCommandGalleryDL` in `internal/engine/engine_test.go`.
+
+## 5. Kill Entire Windows Process Tree on Task Cancellation
+- **Symptom**: Clicking `暂停任务` during an active download failed to interrupt the running download (task remained stuck in running state or hung waiting for pipe EOF).
+- **Root Cause**: `exec.CommandContext` only calls `TerminateProcess` on the direct child PID. On Windows, Scoop shims, PyInstaller bootloaders, and `yt-dlp`/`gallery-dl` spawn grandchild processes (`python.exe`, `ffmpeg.exe`, `deno.exe`) that inherit stdout/stderr pipe handles and keep `cmd.StdoutPipe` / `cmd.StderrPipe` open after the shim exits, blocking `wg.Wait()`.
+- **Constraint**:
+  - Configure `cmd.Cancel` on Windows (`internal/engine/proc_windows.go`, `configureCancel`) to terminate the entire process tree via `taskkill /T /F /PID <pid>` (with `hideWindow` so no console window flashes, falling back to `cmd.Process.Kill()`), and set `cmd.WaitDelay = 3 * time.Second` so `cmd.Wait()` never hangs on leaked pipe handles.
+  - Update `Runner.Cancel` (`internal/engine/runner.go`) to immediately show `"正在取消..."` on the task card before invoking `cancel()`.
+- **Regression Test**: `TestRunnerCancelTerminatesProcessTree` in `internal/engine/engine_test.go`.

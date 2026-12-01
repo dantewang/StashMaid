@@ -78,6 +78,7 @@ func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archiv
 
 		cmd := exec.CommandContext(ctx, bin, args...)
 		hideWindow(cmd)
+		configureCancel(cmd)
 		cmd.Env = utf8Env(os.Environ())
 		stdout, _ := cmd.StdoutPipe()
 		stderr, _ := cmd.StderrPipe()
@@ -136,6 +137,16 @@ func (r *Runner) Cancel(taskID string) {
 	cancel, ok := r.cancels[taskID]
 	r.mu.Unlock()
 	if ok {
+		if r.update != nil {
+			r.update(func() {
+				for _, t := range r.state.Tasks {
+					if t.ID == taskID && (t.Status == model.TaskRunning || t.Status == model.TaskQueued) {
+						t.ETA = "正在取消..."
+						break
+					}
+				}
+			})
+		}
 		cancel()
 	}
 }
