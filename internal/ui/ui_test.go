@@ -42,12 +42,49 @@ func TestRenderAllViews(t *testing.T) {
 	s.Capture.CLIOpen = false
 
 	s.Capture.InlineOpen = true
+	s.Capture.Cookies = "file"
+	s.Capture.CookiesFile = `D:\Auth\cookies.txt`
 	tester.Frame()
+	if !tester.HasText("选择文件") || !tester.HasText("存为新预设 +") {
+		t.Fatalf("expected cookies.txt picker and save-as-preset button on Capture inline params")
+	}
 	s.Capture.Engine = model.EngineYTDLP
 	tester.Frame()
 	s.Capture.HistoryOpen = true
 	tester.Frame()
 	s.Capture.HistoryOpen = false
+
+	// Test Save-From-Capture -> Preset Editor -> Save -> Edit -> Delete -> Restore Defaults
+	s.StartNewPresetFromCapture()
+	tester.Frame()
+	if s.ActiveView != model.ViewPresets || !s.PresetEditor.Open || !tester.HasText("保存预设 ✓") {
+		t.Fatalf("expected preset editor to open from capture")
+	}
+	s.PresetEditor.Name = "测试自定义预设"
+	if !s.SavePresetEditor() || len(s.Presets) != 5 {
+		t.Fatalf("expected new preset to be saved (len=%d)", len(s.Presets))
+	}
+	tester.Frame()
+
+	s.StartNewPreset()
+	if s.SavePresetEditor() {
+		t.Fatalf("expected empty preset name validation to fail")
+	}
+	tester.Frame()
+	if !tester.HasText("请输入预设名称") {
+		t.Fatalf("expected validation error message in preset editor")
+	}
+	s.PresetEditor = model.PresetEditorState{}
+
+	s.StartEditPreset(s.Presets[len(s.Presets)-1])
+	tester.Frame()
+	if !s.DeleteEditingPreset() || len(s.Presets) != 4 {
+		t.Fatalf("expected custom preset to be deleted (len=%d)", len(s.Presets))
+	}
+	s.RestoreDefaultPresets()
+	if len(s.Presets) != 4 {
+		t.Fatalf("expected 4 default presets after restore, got %d", len(s.Presets))
+	}
 
 	// 02 Queue, 03 Sync, 04 Presets, 05 SYS
 	for _, v := range []model.ViewID{
@@ -57,6 +94,9 @@ func TestRenderAllViews(t *testing.T) {
 		model.ViewSettings,
 	} {
 		s.ActiveView = v
+		if v == model.ViewSettings {
+			s.Settings.DefaultCookies = "file"
+		}
 		tester.Frame()
 	}
 
@@ -140,12 +180,15 @@ func TestSnapshotViews(t *testing.T) {
 	s.Capture.CLIOpen = false
 
 	s.Capture.InlineOpen = true
+	s.Capture.Cookies = "file"
+	s.Capture.CookiesFile = `D:\Auth\cookies.txt`
 	save("snap_01_capture_inline.png")
 
 	s.Capture.URL = "https://x.com/baboratory/media"
 	s.Capture.DualSupported = true
 	s.Capture.Engine = model.EngineYTDLP
 	s.Capture.ArchiveCount = 95
+	s.Capture.Cookies = "firefox"
 	save("snap_01_capture_yt_dual.png")
 	s.Capture.InlineOpen = false
 
@@ -162,6 +205,13 @@ func TestSnapshotViews(t *testing.T) {
 	s.ActiveView = model.ViewPresets
 	save("snap_04_presets.png")
 
+	s.StartEditPreset(s.Presets[1])
+	save("snap_04_presets_editor.png")
+	s.PresetEditor = model.PresetEditorState{}
+
 	s.ActiveView = model.ViewSettings
+	s.Settings.DefaultCookies = "file"
+	s.Settings.DefaultCookiesFile = `D:\Auth\cookies.txt`
+	s.Settings.GalleryDLConfigPath = `D:\Auth\gallery-dl.conf`
 	save("snap_05_settings.png")
 }

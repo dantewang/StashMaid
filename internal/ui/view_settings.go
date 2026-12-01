@@ -95,11 +95,12 @@ func renderSettingsView(c *mui.Context, s *model.AppState) {
 					mui.Column(c).Grow(1).Gap(6).Children(func() {
 						mui.Text(c, "默认 COOKIES").FontSize(12).Bold().TextColor(ColLightMuted)
 						LightSelect(c, &s.Settings.DefaultCookies, []SelectOption{
+							{Value: "firefox", Label: "Firefox (推荐)"},
 							{Value: "chrome", Label: "Chrome"},
 							{Value: "edge", Label: "Edge"},
-							{Value: "firefox", Label: "Firefox"},
+							{Value: "file", Label: "cookies.txt 文件"},
 							{Value: "", Label: "不使用"},
-						}, HeightCtrl, "新建任务的默认 Cookies 来源", nil)
+						}, HeightCtrl, "新建任务的默认 Cookies 来源（Windows 推荐 Firefox 或 cookies.txt）", nil)
 					})
 					mui.Column(c).Grow(1).Gap(6).Children(func() {
 						mui.Text(c, "默认代理").FontSize(12).Bold().TextColor(ColLightMuted)
@@ -118,6 +119,40 @@ func renderSettingsView(c *mui.Context, s *model.AppState) {
 							_, _ = fmt.Sscanf(concStr, "%d", &n)
 							if n > 0 {
 								s.Settings.MaxConcurrent = n
+							}
+						})
+					})
+				})
+				mui.Box(c).Height(10)
+				if s.Settings.DefaultCookies == "file" {
+					mui.Column(c).FillWidth().Gap(6).Children(func() {
+						mui.Text(c, "COOKIES.TXT 路径").FontSize(12).Bold().TextColor(ColLightMuted)
+						mui.Row(c).FillWidth().Gap(6).AlignItems(mui.Center).Children(func() {
+							mui.Column(c).Grow(1).Children(func() {
+								LightInput(c, &s.Settings.DefaultCookiesFile, "选择或输入 Netscape 格式 cookies.txt 文件路径", HeightCtrl, "--cookies <path>", nil)
+							})
+							LightButton(c, "选择", HeightCtrl, "通过系统对话框选择 cookies.txt 文件", func() {
+								if s.Handlers.OnPickFile != nil {
+									s.Handlers.OnPickFile("选择默认 cookies.txt 文件", s.Settings.DefaultCookiesFile, func(path string) {
+										s.Settings.DefaultCookiesFile = path
+									})
+								}
+							})
+						})
+					})
+					mui.Box(c).Height(10)
+				}
+				mui.Column(c).FillWidth().Gap(6).Children(func() {
+					mui.Text(c, "GALLERY-DL 配置文件 (CONFIG.JSON)").FontSize(12).Bold().TextColor(ColLightMuted)
+					mui.Row(c).FillWidth().Gap(6).AlignItems(mui.Center).Children(func() {
+						mui.Column(c).Grow(1).Children(func() {
+							LightInput(c, &s.Settings.GalleryDLConfigPath, "留空使用默认配置（支持 Pixiv OAuth / 多站点凭据）", HeightCtrl, "gallery-dl --config <path>", nil)
+						})
+						LightButton(c, "选择", HeightCtrl, "通过系统对话框选择 gallery-dl 配置文件", func() {
+							if s.Handlers.OnPickFile != nil {
+								s.Handlers.OnPickFile("选择 gallery-dl 配置文件", s.Settings.GalleryDLConfigPath, func(path string) {
+									s.Settings.GalleryDLConfigPath = path
+								})
 							}
 						})
 					})

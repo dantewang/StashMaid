@@ -96,6 +96,9 @@ func BuildCommand(s *model.AppState, urlOverride string, engineOverride model.En
 		if b, ok := s.Binaries["gallery-dl"]; ok && b.Found && b.Path != "" {
 			bin = b.Path
 		}
+		if cfg := strings.TrimSpace(s.Settings.GalleryDLConfigPath); cfg != "" {
+			args = append(args, "--config", cfg)
+		}
 		if c.GDLUgoira {
 			args = append(args, "--ugoira-conv", "mp4")
 		}
@@ -130,14 +133,59 @@ func BuildCommand(s *model.AppState, urlOverride string, engineOverride model.En
 			args = append(args, "--ffmpeg-location", ff.Path)
 		}
 	}
-	if strings.TrimSpace(c.Cookies) != "" {
+	switch strings.TrimSpace(c.Cookies) {
+	case "file":
+		if cf := strings.TrimSpace(c.CookiesFile); cf != "" {
+			args = append(args, "--cookies", cf)
+		}
+	case "":
+		// no cookies
+	default:
 		args = append(args, "--cookies-from-browser", strings.TrimSpace(c.Cookies))
 	}
 	if strings.TrimSpace(c.Proxy) != "" {
 		args = append(args, "--proxy", strings.TrimSpace(c.Proxy))
 	}
+	if strings.TrimSpace(c.ExtraArgs) != "" {
+		args = append(args, SplitCLIArgs(c.ExtraArgs)...)
+	}
 	args = append(args, rawURL)
 	return bin, args
+}
+
+// SplitCLIArgs splits space-separated CLI flags while preserving single- or double-quoted segments.
+func SplitCLIArgs(raw string) []string {
+	var out []string
+	var cur strings.Builder
+	var quote rune
+	inToken := false
+
+	for _, r := range raw {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			} else {
+				cur.WriteRune(r)
+			}
+		case r == '"' || r == '\'':
+			quote = r
+			inToken = true
+		case r == ' ' || r == '\t' || r == '\n' || r == '\r':
+			if inToken {
+				out = append(out, cur.String())
+				cur.Reset()
+				inToken = false
+			}
+		default:
+			cur.WriteRune(r)
+			inToken = true
+		}
+	}
+	if inToken {
+		out = append(out, cur.String())
+	}
+	return out
 }
 
 // FormatCLIPreview formats the CLI command cleanly for display.

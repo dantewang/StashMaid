@@ -174,144 +174,17 @@ func renderCaptureView(c *mui.Context, s *model.AppState) {
 func renderInlineParamsCard(c *mui.Context, s *model.AppState) {
 	cliPreview := "$ " + buildCLIPreviewSafe(s)
 	pathPreview := "-> " + buildPathPreviewSafe(s)
+	markDirty := func() {
+		s.Capture.Modified = true
+	}
 
 	NotchCard(c, false, func() {
 		if s.Capture.Engine == model.EngineYTDLP {
-			// Quality & Container
-			paramRow(c, "画质 / 容器", func() {
-				mui.Row(c).FillWidth().Justify(mui.SpaceBetween).AlignItems(mui.Center).Gap(8).Wrap().Children(func() {
-					mui.Row(c).Gap(6).Wrap().Children(func() {
-						qualities := []struct {
-							label string
-							fmt   string
-							tip   string
-						}{
-							{"2160P AV1", "bestvideo[height<=2160]+bestaudio/best", "4K 2160p AV1/VP9 + 最佳音轨"},
-							{"1080P60 H.264", "bestvideo[height<=1080][vcodec^=avc]+bestaudio/best[height<=1080]", "1080p60 通用兼容"},
-							{"720P", "bestvideo[height<=720]+bestaudio/best[height<=720]", "720p 轻量流"},
-							{"仅音频 OPUS", "bestaudio/best", "仅提取音轨"},
-						}
-						for _, q := range qualities {
-							LightToggle(c, q.label, s.Capture.YTFormat == q.fmt, HeightCtrl, q.tip, func() {
-								s.Capture.YTFormat = q.fmt
-								s.Capture.Modified = true
-							})
-						}
-					})
-					mui.Row(c).Gap(6).Tooltip("--merge-output-format").Children(func() {
-						for _, cnt := range []string{"mkv", "mp4", "webm"} {
-							LightToggle(c, strings.ToUpper(cnt), s.Capture.YTContainer == cnt, HeightCtrl, "", func() {
-								s.Capture.YTContainer = cnt
-								s.Capture.Modified = true
-							})
-						}
-					})
-				})
-			})
-
-			rowDivider(c)
-
-			// Subtitles
-			paramRow(c, "字幕选项", func() {
-				mui.Row(c).FillWidth().Justify(mui.SpaceBetween).AlignItems(mui.Center).Gap(8).Wrap().Children(func() {
-					mui.Row(c).Gap(6).Wrap().Children(func() {
-						langs := []struct {
-							code  string
-							label string
-						}{
-							{"zh-Hans", "简中"},
-							{"zh-Hant", "繁中"},
-							{"en", "EN"},
-							{"ja", "JA"},
-							{"auto", "AUTO"},
-						}
-						for _, l := range langs {
-							LightToggle(c, l.label, s.Capture.SubLangs[l.code], HeightCtrl, l.code, func() {
-								if s.Capture.SubLangs == nil {
-									s.Capture.SubLangs = map[string]bool{}
-								}
-								s.Capture.SubLangs[l.code] = !s.Capture.SubLangs[l.code]
-								s.Capture.Modified = true
-							})
-						}
-					})
-					mui.Row(c).Gap(6).Children(func() {
-						modes := []struct {
-							val   string
-							label string
-						}{
-							{"embed", "内封"},
-							{"ext", "外挂"},
-							{"off", "关"},
-						}
-						for _, m := range modes {
-							LightToggle(c, m.label, s.Capture.SubMode == m.val, HeightCtrl, "", func() {
-								s.Capture.SubMode = m.val
-								s.Capture.Modified = true
-							})
-						}
-					})
-				})
-			})
-
-			rowDivider(c)
-
-			// Post-processing
-			paramRow(c, "后处理", func() {
-				mui.Row(c).Gap(8).Wrap().Children(func() {
-					LightToggle(c, "嵌入封面", s.Capture.EmbedThumb, HeightCtrl, "--embed-thumbnail", func() {
-						s.Capture.EmbedThumb = !s.Capture.EmbedThumb
-						s.Capture.Modified = true
-					})
-					LightToggle(c, "嵌入元数据", s.Capture.EmbedMeta, HeightCtrl, "--embed-metadata", func() {
-						s.Capture.EmbedMeta = !s.Capture.EmbedMeta
-						s.Capture.Modified = true
-					})
-					LightToggle(c, "SponsorBlock 去赞助", s.Capture.SponsorBlk, HeightCtrl, "--sponsorblock-remove default", func() {
-						s.Capture.SponsorBlk = !s.Capture.SponsorBlk
-						s.Capture.Modified = true
-					})
-				})
-			})
+			renderYTDLPParamRows(c, &s.Capture.YTFormat, &s.Capture.YTContainer, &s.Capture.SubMode, &s.Capture.SubLangs,
+				&s.Capture.EmbedThumb, &s.Capture.EmbedMeta, &s.Capture.SponsorBlk, markDirty)
 		} else {
-			// gallery-dl Options
-			paramRow(c, "图库策略", func() {
-				mui.Row(c).Gap(8).Wrap().Children(func() {
-					LightToggle(c, "原图优先", s.Capture.GDLOrig, HeightCtrl, "请求最高原始分辨率", func() {
-						s.Capture.GDLOrig = !s.Capture.GDLOrig
-						s.Capture.Modified = true
-					})
-					LightToggle(c, "Ugoira -> MP4", s.Capture.GDLUgoira, HeightCtrl, "--ugoira-conv mp4", func() {
-						s.Capture.GDLUgoira = !s.Capture.GDLUgoira
-						s.Capture.Modified = true
-					})
-					LightToggle(c, "保存 JSON", s.Capture.GDLJSON, HeightCtrl, "--write-metadata", func() {
-						s.Capture.GDLJSON = !s.Capture.GDLJSON
-						s.Capture.Modified = true
-					})
-					LightToggle(c, "多图分夹", s.Capture.GDLSubdir, HeightCtrl, "按多图作品建立子目录", func() {
-						s.Capture.GDLSubdir = !s.Capture.GDLSubdir
-						s.Capture.Modified = true
-					})
-				})
-			})
-
-			rowDivider(c)
-
-			paramRow(c, "范围 / 过滤", func() {
-				mui.Row(c).FillWidth().Gap(10).Children(func() {
-					mui.Column(c).Grow(1).Children(func() {
-						LightInput(c, &s.Capture.GDLRange, "范围 --range (例: 1-50)", HeightCtrl, "限制抓取索引区间", func() {
-							s.Capture.Modified = true
-						})
-					})
-					mui.Column(c).Grow(1).Children(func() {
-						LightInput(c, &s.Capture.GDLFilter, "过滤 --filter (例: width>=1200)", HeightCtrl, "按元数据条件过滤", func() {
-							s.Capture.Modified = true
-						})
-					})
-				})
-			})
+			renderGDLParamRows(c, &s.Capture.GDLOrig, &s.Capture.GDLUgoira, &s.Capture.GDLJSON, &s.Capture.GDLSubdir,
+				&s.Capture.GDLRange, &s.Capture.GDLFilter, markDirty)
 		}
 
 		rowDivider(c)
@@ -320,25 +193,11 @@ func renderInlineParamsCard(c *mui.Context, s *model.AppState) {
 		paramRow(c, "命名规则", func() {
 			mui.Column(c).FillWidth().Gap(8).Children(func() {
 				tplPtr := &s.Capture.YTTpl
-				tokens := []string{"%(uploader)s", "%(title)s", "%(id)s", "%(upload_date)s", "%(ext)s"}
 				if s.Capture.Engine == model.EngineGalleryDL {
 					tplPtr = &s.Capture.GDLTpl
-					tokens = []string{"{category}", "{user[name]}", "{id}", "{num:>02}", "{extension}"}
 				}
-				LightInput(c, tplPtr, "输出文件名模板...", HeightCtrl, "点击下方字段快捷插入", func() {
-					s.Capture.Modified = true
-				})
-				mui.Row(c).Gap(6).Wrap().Children(func() {
-					for _, tok := range tokens {
-						LightButton(c, tok, HeightCtrl, "插入 "+tok, func() {
-							if *tplPtr != "" && !strings.HasSuffix(*tplPtr, "/") {
-								*tplPtr += "_"
-							}
-							*tplPtr += tok
-							s.Capture.Modified = true
-						})
-					}
-				})
+				LightInput(c, tplPtr, "输出文件名模板...", HeightCtrl, "点击下方字段快捷插入", markDirty)
+				renderTemplateTokens(c, s.Capture.Engine, tplPtr, markDirty)
 				mui.Row(c).FillWidth().Height(HeightCtrl).PaddingX(12).AlignItems(mui.Center).Background(ColWhiteOff).Children(func() {
 					mui.Text(c, pathPreview).FontSize(12).TextColor(ColLightMuted).MaxLines(1).Ellipsis("...")
 				})
@@ -349,38 +208,231 @@ func renderInlineParamsCard(c *mui.Context, s *model.AppState) {
 
 		// Archive Scope & Network
 		paramRow(c, "归档 / 网络", func() {
-			mui.Row(c).FillWidth().Gap(10).Children(func() {
-				mui.Column(c).Grow(1).Children(func() {
-					LightSelect(c, &s.Capture.ArchiveScope, []SelectOption{
-						{Value: "source", Label: "按来源分库"},
-						{Value: "global", Label: "全局统一库"},
-					}, HeightCtrl, "增量续下载索引作用域", func() {
-						s.Capture.Modified = true
+			mui.Column(c).FillWidth().Gap(8).Children(func() {
+				mui.Row(c).FillWidth().Gap(10).Children(func() {
+					mui.Column(c).Grow(1).Children(func() {
+						LightSelect(c, &s.Capture.ArchiveScope, []SelectOption{
+							{Value: "source", Label: "按来源分库"},
+							{Value: "global", Label: "全局统一库"},
+						}, HeightCtrl, "增量续下载索引作用域", markDirty)
+					})
+					mui.Column(c).Grow(1).Children(func() {
+						LightSelect(c, &s.Capture.Cookies, []SelectOption{
+							{Value: "firefox", Label: "Cookies: Firefox"},
+							{Value: "chrome", Label: "Cookies: Chrome"},
+							{Value: "edge", Label: "Cookies: Edge"},
+							{Value: "file", Label: "Cookies: cookies.txt 文件"},
+							{Value: "", Label: "无 Cookies"},
+						}, HeightCtrl, "登录凭据来源（Windows 推荐 Firefox 或 cookies.txt）", markDirty)
+					})
+					mui.Column(c).Grow(1).Children(func() {
+						LightInput(c, &s.Capture.Proxy, "代理 (例: http://127.0.0.1:7890)", HeightCtrl, "--proxy", markDirty)
 					})
 				})
-				mui.Column(c).Grow(1).Children(func() {
-					LightSelect(c, &s.Capture.Cookies, []SelectOption{
-						{Value: "chrome", Label: "Cookies: Chrome"},
-						{Value: "edge", Label: "Cookies: Edge"},
-						{Value: "firefox", Label: "Cookies: Firefox"},
-						{Value: "", Label: "无 Cookies"},
-					}, HeightCtrl, "--cookies-from-browser", func() {
-						s.Capture.Modified = true
+				if s.Capture.Cookies == "file" {
+					mui.Row(c).FillWidth().Gap(8).AlignItems(mui.Center).Children(func() {
+						mui.Column(c).Grow(1).Children(func() {
+							LightInput(c, &s.Capture.CookiesFile, "选择或输入 Netscape cookies.txt 文件路径...", HeightCtrl, "--cookies <path>", markDirty)
+						})
+						LightButton(c, "选择文件", HeightCtrl, "选择本地 cookies.txt 文件", func() {
+							if s.Handlers.OnPickFile != nil {
+								s.Handlers.OnPickFile("选择 cookies.txt 文件", s.Capture.CookiesFile, func(path string) {
+									s.Capture.CookiesFile = path
+									s.Capture.Modified = true
+								})
+							}
+						})
 					})
-				})
-				mui.Column(c).Grow(1).Children(func() {
-					LightInput(c, &s.Capture.Proxy, "代理 (例: http://127.0.0.1:7890)", HeightCtrl, "--proxy", func() {
-						s.Capture.Modified = true
-					})
-				})
+				}
 			})
 		})
+
+		rowDivider(c)
+
+		// Extra CLI Args
+		paramRow(c, "额外参数", func() {
+			LightInput(c, &s.Capture.ExtraArgs, "可选附加 CLI 参数（追加到命令行末尾）", HeightCtrl, "例: --sleep-interval 2 --limit-rate 5M", markDirty)
+		})
 	}, func() {
-		mui.Text(c, cliPreview).FontSize(12).TextColor(ColLightMuted).MaxLines(1).Ellipsis("...")
+		mui.Row(c).FillWidth().Gap(12).AlignItems(mui.Center).Children(func() {
+			LightButton(c, "存为新预设 +", HeightCtrl, "将当前参数另存为新的预设", func() {
+				s.StartNewPresetFromCapture()
+			})
+			mui.Column(c).Grow(1).Children(func() {
+				mui.Text(c, cliPreview).FontSize(12).TextColor(ColLightMuted).MaxLines(1).Ellipsis("...")
+			})
+		})
 	}, "重置预设 ↺", "放弃微调并还原当前预设默认参数", func() {
 		s.ApplyPreset(s.Capture.ActivePreset)
 		if s.Handlers.OnURLChanged != nil {
 			s.Handlers.OnURLChanged(s.Capture.URL)
+		}
+	})
+}
+
+func renderYTDLPParamRows(c *mui.Context, ytFormat, ytContainer, subMode *string, subLangs *map[string]bool, embedThumb, embedMeta, sponsorBlk *bool, onDirty func()) {
+	touch := func() {
+		if onDirty != nil {
+			onDirty()
+		}
+	}
+
+	// Quality & Container
+	paramRow(c, "画质 / 容器", func() {
+		mui.Row(c).FillWidth().Justify(mui.SpaceBetween).AlignItems(mui.Center).Gap(8).Wrap().Children(func() {
+			mui.Row(c).Gap(6).Wrap().Children(func() {
+				qualities := []struct {
+					label string
+					fmt   string
+					tip   string
+				}{
+					{"2160P AV1", "bestvideo[height<=2160]+bestaudio/best", "4K 2160p AV1/VP9 + 最佳音轨"},
+					{"1080P60 H.264", "bestvideo[height<=1080][vcodec^=avc]+bestaudio/best[height<=1080]", "1080p60 通用兼容"},
+					{"720P", "bestvideo[height<=720]+bestaudio/best[height<=720]", "720p 轻量流"},
+					{"仅音频 OPUS", "bestaudio/best", "仅提取音轨"},
+				}
+				for _, q := range qualities {
+					LightToggle(c, q.label, *ytFormat == q.fmt, HeightCtrl, q.tip, func() {
+						*ytFormat = q.fmt
+						touch()
+					})
+				}
+			})
+			mui.Row(c).Gap(6).Tooltip("--merge-output-format").Children(func() {
+				for _, cnt := range []string{"mkv", "mp4", "webm"} {
+					LightToggle(c, strings.ToUpper(cnt), *ytContainer == cnt, HeightCtrl, "", func() {
+						*ytContainer = cnt
+						touch()
+					})
+				}
+			})
+		})
+	})
+
+	rowDivider(c)
+
+	// Subtitles
+	paramRow(c, "字幕选项", func() {
+		mui.Row(c).FillWidth().Justify(mui.SpaceBetween).AlignItems(mui.Center).Gap(8).Wrap().Children(func() {
+			mui.Row(c).Gap(6).Wrap().Children(func() {
+				langs := []struct {
+					code  string
+					label string
+				}{
+					{"zh-Hans", "简中"},
+					{"zh-Hant", "繁中"},
+					{"en", "EN"},
+					{"ja", "JA"},
+					{"auto", "AUTO"},
+				}
+				for _, l := range langs {
+					LightToggle(c, l.label, (*subLangs)[l.code], HeightCtrl, l.code, func() {
+						if *subLangs == nil {
+							*subLangs = map[string]bool{}
+						}
+						(*subLangs)[l.code] = !(*subLangs)[l.code]
+						touch()
+					})
+				}
+			})
+			mui.Row(c).Gap(6).Children(func() {
+				modes := []struct {
+					val   string
+					label string
+				}{
+					{"embed", "内封"},
+					{"ext", "外挂"},
+					{"off", "关"},
+				}
+				for _, m := range modes {
+					LightToggle(c, m.label, *subMode == m.val, HeightCtrl, "", func() {
+						*subMode = m.val
+						touch()
+					})
+				}
+			})
+		})
+	})
+
+	rowDivider(c)
+
+	// Post-processing
+	paramRow(c, "后处理", func() {
+		mui.Row(c).Gap(8).Wrap().Children(func() {
+			LightToggle(c, "嵌入封面", *embedThumb, HeightCtrl, "--embed-thumbnail", func() {
+				*embedThumb = !*embedThumb
+				touch()
+			})
+			LightToggle(c, "嵌入元数据", *embedMeta, HeightCtrl, "--embed-metadata", func() {
+				*embedMeta = !*embedMeta
+				touch()
+			})
+			LightToggle(c, "SponsorBlock 去赞助", *sponsorBlk, HeightCtrl, "--sponsorblock-remove default", func() {
+				*sponsorBlk = !*sponsorBlk
+				touch()
+			})
+		})
+	})
+}
+
+func renderGDLParamRows(c *mui.Context, gdlOrig, gdlUgoira, gdlJSON, gdlSubdir *bool, gdlRange, gdlFilter *string, onDirty func()) {
+	touch := func() {
+		if onDirty != nil {
+			onDirty()
+		}
+	}
+
+	paramRow(c, "图库策略", func() {
+		mui.Row(c).Gap(8).Wrap().Children(func() {
+			LightToggle(c, "原图优先", *gdlOrig, HeightCtrl, "请求最高原始分辨率", func() {
+				*gdlOrig = !*gdlOrig
+				touch()
+			})
+			LightToggle(c, "Ugoira -> MP4", *gdlUgoira, HeightCtrl, "--ugoira-conv mp4", func() {
+				*gdlUgoira = !*gdlUgoira
+				touch()
+			})
+			LightToggle(c, "保存 JSON", *gdlJSON, HeightCtrl, "--write-metadata", func() {
+				*gdlJSON = !*gdlJSON
+				touch()
+			})
+			LightToggle(c, "多图分夹", *gdlSubdir, HeightCtrl, "按多图作品建立子目录", func() {
+				*gdlSubdir = !*gdlSubdir
+				touch()
+			})
+		})
+	})
+
+	rowDivider(c)
+
+	paramRow(c, "范围 / 过滤", func() {
+		mui.Row(c).FillWidth().Gap(10).Children(func() {
+			mui.Column(c).Grow(1).Children(func() {
+				LightInput(c, gdlRange, "范围 --range (例: 1-50)", HeightCtrl, "限制抓取索引区间", touch)
+			})
+			mui.Column(c).Grow(1).Children(func() {
+				LightInput(c, gdlFilter, "过滤 --filter (例: width>=1200)", HeightCtrl, "按元数据条件过滤", touch)
+			})
+		})
+	})
+}
+
+func renderTemplateTokens(c *mui.Context, engine model.EngineKind, tplPtr *string, onDirty func()) {
+	tokens := []string{"%(uploader)s", "%(title)s", "%(id)s", "%(upload_date)s", "%(ext)s"}
+	if engine == model.EngineGalleryDL {
+		tokens = []string{"{category}", "{user[name]}", "{id}", "{num:>02}", "{extension}"}
+	}
+	mui.Row(c).Gap(6).Wrap().Children(func() {
+		for _, tok := range tokens {
+			LightButton(c, tok, HeightCtrl, "插入 "+tok, func() {
+				if *tplPtr != "" && !strings.HasSuffix(*tplPtr, "/") {
+					*tplPtr += "_"
+				}
+				*tplPtr += tok
+				if onDirty != nil {
+					onDirty()
+				}
+			})
 		}
 	})
 }

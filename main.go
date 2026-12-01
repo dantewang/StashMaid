@@ -28,7 +28,21 @@ func main() {
 		}
 	}
 	state.Capture.Cookies = state.Settings.DefaultCookies
+	state.Capture.CookiesFile = state.Settings.DefaultCookiesFile
 	state.Capture.Proxy = state.Settings.DefaultProxy
+	if len(state.Presets) > 0 {
+		found := false
+		for _, p := range state.Presets {
+			if p.ID == state.Capture.ActivePreset {
+				found = true
+				break
+			}
+		}
+		if !found {
+			state.Capture.ActivePreset = state.Presets[0].ID
+		}
+		state.ApplyPreset(state.Capture.ActivePreset)
+	}
 	refreshCaptureRoute(state, state.Capture.URL, false)
 	refreshSyncCounts(state)
 
@@ -157,6 +171,27 @@ func main() {
 				})
 			}()
 		},
+		OnPickFile: func(title string, current string, onPicked func(string)) {
+			go func() {
+				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+					Parent:      win,
+					Title:       title,
+					DefaultPath: strings.TrimSpace(current),
+					Directory:   false,
+				})
+				if err != nil || len(paths) == 0 || strings.TrimSpace(paths[0]) == "" {
+					return
+				}
+				picked := paths[0]
+				updateUI(func() {
+					if onPicked != nil {
+						onPicked(picked)
+					}
+					saveCfg()
+					state.StatusMsg = "文件已选择并保存"
+				})
+			}()
+		},
 		OnSyncSource: func(id string) {
 			startSyncForID(state, runner, id)
 		},
@@ -181,8 +216,17 @@ func main() {
 			}()
 		},
 		OnSaveSettings: func() {
+			if !state.Capture.Modified {
+				state.Capture.Cookies = state.Settings.DefaultCookies
+				state.Capture.CookiesFile = state.Settings.DefaultCookiesFile
+				state.Capture.Proxy = state.Settings.DefaultProxy
+			}
 			saveCfg()
 			state.StatusMsg = "配置已保存"
+		},
+		OnPresetsChanged: func() {
+			saveCfg()
+			state.StatusMsg = "预设已保存"
 		},
 	}
 
@@ -274,10 +318,8 @@ func refreshCaptureRoute(state *model.AppState, raw string, autoSelectPreset boo
 	}
 	if autoSelectPreset || !state.Capture.Modified {
 		state.Capture.Engine = chosen
-		if chosen == model.EngineGalleryDL {
-			state.Capture.ActivePreset = "p3"
-		} else {
-			state.Capture.ActivePreset = "p1"
+		if pid := state.FirstPresetForEngine(chosen); pid != "" {
+			state.Capture.ActivePreset = pid
 		}
 	}
 	archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, state.Capture.Engine, res.SourceKey)

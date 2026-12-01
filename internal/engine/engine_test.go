@@ -107,3 +107,32 @@ func TestResolvePathPreview(t *testing.T) {
 		t.Fatalf("unexpected path preview: %q", p)
 	}
 }
+
+func TestBuildCommandCredentialsAndExtraArgs(t *testing.T) {
+	s := model.NewDefaultState()
+	s.ApplyPreset("p3")
+	s.Capture.URL = "https://www.pixiv.net/users/12345678"
+	s.Capture.Cookies = "file"
+	s.Capture.CookiesFile = `D:\Auth\cookies.txt`
+	s.Settings.GalleryDLConfigPath = `D:\Auth\gallery-dl.conf`
+	s.Capture.ExtraArgs = `--sleep-interval 2 --user-agent "Mozilla/5.0 Custom"`
+
+	_, args := BuildCommand(s, "", "", "")
+	joined := strings.Join(args, " ")
+	for _, must := range []string{
+		`--config D:\Auth\gallery-dl.conf`,
+		`--cookies D:\Auth\cookies.txt`,
+		`--sleep-interval 2`,
+		`--user-agent Mozilla/5.0 Custom`,
+	} {
+		if !strings.Contains(joined, must) {
+			t.Errorf("args %q missing %q", joined, must)
+		}
+	}
+	if strings.Contains(joined, "--cookies-from-browser") {
+		t.Errorf("did not expect --cookies-from-browser when Cookies=file: %q", joined)
+	}
+	if args[len(args)-1] != s.Capture.URL {
+		t.Errorf("expected URL as last arg, got %q", args[len(args)-1])
+	}
+}
