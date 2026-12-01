@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -233,4 +234,76 @@ func TestSnapshotViews(t *testing.T) {
 	s.Settings.DefaultCookiesFile = `D:\Auth\cookies.txt`
 	s.Settings.GalleryDLConfigPath = `D:\Auth\gallery-dl.conf`
 	save("snap_05_settings.png")
+}
+
+func TestSnapshotScrollbars(t *testing.T) {
+	outDir := os.Getenv("STASHMAID_SNAP_DIR")
+	if outDir == "" {
+		t.Skip("STASHMAID_SNAP_DIR not set")
+	}
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	s := model.NewDefaultState()
+	statuses := []model.TaskStatus{
+		model.TaskRunning, model.TaskQueued, model.TaskDone,
+		model.TaskPaused, model.TaskFailed, model.TaskDone,
+	}
+	for i := 0; i < 6; i++ {
+		eng := model.EngineYTDLP
+		if i%2 == 1 {
+			eng = model.EngineGalleryDL
+		}
+		s.Tasks = append(s.Tasks, &model.TaskItem{
+			ID: fmt.Sprintf("q-%d", i+1), Title: fmt.Sprintf("测试任务 #%d · 长列表合集归档", i+1),
+			URL: fmt.Sprintf("https://example.com/item/%d", i+1), Engine: eng,
+			Status: statuses[i], Progress: float64((i + 1) * 15 % 101), Speed: "14.2 MB/s", ETA: "00:42", Batch: fmt.Sprintf("%d/12", i+1),
+		})
+	}
+	for i := 0; i < 6; i++ {
+		eng := model.EngineGalleryDL
+		if i%2 == 1 {
+			eng = model.EngineYTDLP
+		}
+		s.Syncs = append(s.Syncs, &model.SyncSource{
+			ID: fmt.Sprintf("sync-%d", i+1), Name: fmt.Sprintf("订阅源 #%d · 创作者合集", i+1),
+			URL: fmt.Sprintf("https://example.com/creator/%d", i+1), Engine: eng,
+			Archived: 120 + i*35, LastSync: "2 天前", TargetDir: fmt.Sprintf("creator_%d", i+1), Updated: i == 0,
+		})
+	}
+	for i := 0; i < 3; i++ {
+		s.Presets = append(s.Presets, &model.Preset{
+			ID: fmt.Sprintf("extra-%d", i+1), Name: fmt.Sprintf("自定义预设 #%d", i+1),
+			Subtitle: "CUSTOM OVERFLOW PROFILE.", Engine: model.EngineYTDLP,
+			Tags: []string{"1080P60", "MP4", "续下载"}, Archive: true,
+		})
+	}
+
+	tester := mui.NewTester(func(c *mui.Context) {
+		RenderApp(c, s)
+	}, 1280, 840)
+
+	save := func(name string) {
+		tester.Frame()
+		tester.Frame()
+		img := tester.Image()
+		f, err := os.Create(filepath.Join(outDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, img); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	s.ActiveView = model.ViewQueue
+	save("snap_02_queue_scroll.png")
+
+	s.ActiveView = model.ViewSync
+	save("snap_03_sync_scroll.png")
+
+	s.ActiveView = model.ViewPresets
+	save("snap_04_presets_scroll.png")
 }
