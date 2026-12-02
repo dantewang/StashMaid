@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -411,5 +412,30 @@ func TestHasPixivAuthInPaths(t *testing.T) {
 	}
 	if !hasPixivAuthInPaths([]string{cfgCacheOnly}, []string{cacheDB}) {
 		t.Fatalf("expected true when cache db contains _refresh_token_cache")
+	}
+}
+
+func TestStreamOutputProgressModes(t *testing.T) {
+	s := model.NewDefaultState()
+	runner := NewRunner(s, func(fn func()) { fn() }, nil)
+
+	ytTask := &model.TaskItem{
+		ID: "yt-prog", Engine: model.EngineYTDLP, Status: model.TaskRunning, StartedAt: time.Now(),
+	}
+	runner.streamOutput(ytTask, io.NopCloser(strings.NewReader("[download]  47.5% of   10.00MiB at    2.50MiB/s ETA 00:02\n")))
+	if !ytTask.HasProgress || ytTask.Progress != 47.5 {
+		t.Fatalf("expected determinate yt-dlp progress 47.5 (HasProgress=true), got %.1f (%v)", ytTask.Progress, ytTask.HasProgress)
+	}
+
+	gdlTask := &model.TaskItem{
+		ID: "gdl-prog", Engine: model.EngineGalleryDL, Status: model.TaskRunning, StartedAt: time.Now(),
+	}
+	gdlOut := "# pixiv/1.png\npixiv/2.png\npixiv/3.png\n"
+	runner.streamOutput(gdlTask, io.NopCloser(strings.NewReader(gdlOut)))
+	if gdlTask.HasProgress || gdlTask.Progress != 0 {
+		t.Fatalf("expected indeterminate gallery-dl progress (HasProgress=false, Progress=0), got %.1f (%v)", gdlTask.Progress, gdlTask.HasProgress)
+	}
+	if gdlTask.Batch != "下载 2 · 跳过 1" {
+		t.Fatalf("Batch = %q, want '下载 2 · 跳过 1'", gdlTask.Batch)
 	}
 }

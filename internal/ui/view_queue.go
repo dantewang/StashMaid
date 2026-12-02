@@ -73,30 +73,60 @@ func renderQueueView(c *mui.Context, s *model.AppState) {
 							}
 							mui.Text(c, statusText).FontSize(11).Bold().TextColor(lblColor)
 						})
-						mui.Text(c, fmt.Sprintf("%.0f%%", t.Progress)).FontSize(18).Bold().TextColor(ColBlack)
+						rightMetric := "-"
+						switch {
+						case isDone || t.HasProgress:
+							rightMetric = fmt.Sprintf("%.0f%%", t.Progress)
+						case t.Status == model.TaskRunning:
+							if t.Batch != "" {
+								rightMetric = t.Batch
+							} else {
+								rightMetric = "抓取中"
+							}
+						}
+						mui.Text(c, rightMetric).FontSize(18).Bold().TextColor(ColBlack)
 					})
 
 					mui.Box(c).Height(8)
 					mui.Text(c, t.Title).FontSize(20).Bold().TextColor(ColBlack).MaxLines(1).Ellipsis("...")
 					mui.Box(c).Height(10)
 
-					// Flat Marathon progress bar
+					// Flat Marathon progress bar (determinate or flowing indeterminate)
 					trackBg := ColLightCtrl
 					fillCol := engBg
 					if isDone {
 						trackBg = ColAlpha08
 						fillCol = ColBlack
 					}
-					pct := float32(t.Progress)
-					if pct < 0 {
-						pct = 0
+					if t.Status == model.TaskRunning && !t.HasProgress {
+						c.AnimationFrame()
+						const periodMs int64 = 1400
+						const segW float32 = 28
+						tNorm := float32((c.Now().UnixMilli()+350)%periodMs) / float32(periodMs)
+						var lead float32
+						if tNorm < 0.5 {
+							lead = (tNorm * 2) * (100 - segW)
+						} else {
+							lead = (2 - tNorm*2) * (100 - segW)
+						}
+						mui.Row(c).FillWidth().Height(8).Background(trackBg).Children(func() {
+							if lead > 0 {
+								mui.Box(c).WidthPercent(lead).FillHeight()
+							}
+							mui.Box(c).WidthPercent(segW).FillHeight().Background(fillCol)
+						})
+					} else {
+						pct := float32(t.Progress)
+						if pct < 0 {
+							pct = 0
+						}
+						if pct > 100 {
+							pct = 100
+						}
+						mui.Row(c).FillWidth().Height(8).Background(trackBg).Children(func() {
+							mui.Box(c).WidthPercent(pct).FillHeight().Background(fillCol)
+						})
 					}
-					if pct > 100 {
-						pct = 100
-					}
-					mui.Row(c).FillWidth().Height(8).Background(trackBg).Children(func() {
-						mui.Box(c).WidthPercent(pct).FillHeight().Background(fillCol)
-					})
 
 					if t.ShowLogs && len(t.Logs) > 0 {
 						mui.Box(c).Height(10)
@@ -118,8 +148,14 @@ func renderQueueView(c *mui.Context, s *model.AppState) {
 					mui.Row(c).FillWidth().Justify(mui.SpaceBetween).AlignItems(mui.Center).Children(func() {
 						mui.Row(c).Gap(16).AlignItems(mui.Center).Children(func() {
 							mui.Text(c, t.Batch).FontSize(12).Bold().TextColor(footCol)
-							mui.Text(c, "SPEED: "+t.Speed).FontSize(12).TextColor(footCol)
-							mui.Text(c, "ETA: "+t.ETA).FontSize(12).TextColor(footCol)
+							if !(t.Engine == model.EngineGalleryDL && t.Status == model.TaskRunning && (t.Speed == "" || t.Speed == "-")) {
+								mui.Text(c, "SPEED: "+t.Speed).FontSize(12).TextColor(footCol)
+							}
+							if t.Engine == model.EngineGalleryDL && t.Status == model.TaskRunning {
+								mui.Text(c, t.ETA).FontSize(12).TextColor(footCol)
+							} else {
+								mui.Text(c, "ETA: "+t.ETA).FontSize(12).TextColor(footCol)
+							}
 						})
 						logLabel := "日志 ▾"
 						if t.ShowLogs {

@@ -88,7 +88,17 @@ func TestRenderAllViews(t *testing.T) {
 		t.Fatalf("expected %d default presets after restore, got %d", baseCount, len(s.Presets))
 	}
 
-	// 02 Queue, 03 Sync, 04 Presets, 05 SYS
+	// 02 Queue (determinate yt-dlp + indeterminate gallery-dl), 03 Sync, 04 Presets, 05 SYS
+	s.Tasks = []*model.TaskItem{
+		{
+			ID: "yt-1", Title: "YouTube Determinate", Engine: model.EngineYTDLP,
+			Status: model.TaskRunning, Progress: 62, HasProgress: true, Speed: "10 MB/s", ETA: "00:12", Batch: "1/3",
+		},
+		{
+			ID: "gdl-1", Title: "Pixiv Indeterminate", Engine: model.EngineGalleryDL,
+			Status: model.TaskRunning, HasProgress: false, Speed: "-", ETA: "已用 00:15", Batch: "下载 12 · 跳过 5",
+		},
+	}
 	for _, v := range []model.ViewID{
 		model.ViewQueue,
 		model.ViewSync,
@@ -149,7 +159,7 @@ func TestSnapshotViews(t *testing.T) {
 		{
 			ID: "run-1", Title: "YouTube · 4K 纪录片合集",
 			URL: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", Engine: model.EngineYTDLP,
-			Status: model.TaskRunning, Progress: 41, Speed: "18.2 MB/s", ETA: "01:08", Batch: "3/7 · 跳过 12 项",
+			Status: model.TaskRunning, Progress: 41, HasProgress: true, Speed: "18.2 MB/s", ETA: "01:08", Batch: "3/7 · 跳过 12 项",
 		},
 		{
 			ID: "done-1", Title: "Pixiv · 画师 #12345678",
@@ -272,7 +282,7 @@ func TestSnapshotScrollbars(t *testing.T) {
 		s.Tasks = append(s.Tasks, &model.TaskItem{
 			ID: fmt.Sprintf("q-%d", i+1), Title: fmt.Sprintf("测试任务 #%d · 长列表合集归档", i+1),
 			URL: fmt.Sprintf("https://example.com/item/%d", i+1), Engine: eng,
-			Status: statuses[i], Progress: float64((i + 1) * 15 % 101), Speed: "14.2 MB/s", ETA: "00:42", Batch: fmt.Sprintf("%d/12", i+1),
+			Status: statuses[i], Progress: float64((i + 1) * 15 % 101), HasProgress: true, Speed: "14.2 MB/s", ETA: "00:42", Batch: fmt.Sprintf("%d/12", i+1),
 		})
 	}
 	for i := 0; i < 6; i++ {

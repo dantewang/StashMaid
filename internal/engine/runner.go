@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 var (
@@ -69,6 +70,9 @@ func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archiv
 
 		r.update(func() {
 			task.Status = model.TaskRunning
+			task.Progress = 0
+			task.HasProgress = false
+			task.StartedAt = time.Now()
 			task.ETA = "启动中..."
 			task.Logs = append(task.Logs, "$ "+bin+" "+strings.Join(args, " "))
 		})
@@ -108,6 +112,7 @@ func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archiv
 		r.update(func() {
 			task.Status = model.TaskDone
 			task.Progress = 100
+			task.HasProgress = true
 			task.Speed = "-"
 			task.ETA = "完成"
 			if syncSourceID != "" {
@@ -195,6 +200,7 @@ func (r *Runner) streamOutput(task *model.TaskItem, pipe io.ReadCloser) {
 			if m := ytProgressRe.FindStringSubmatch(line); len(m) >= 3 {
 				if p, err := strconv.ParseFloat(m[1], 64); err == nil {
 					task.Progress = p
+					task.HasProgress = true
 				}
 				task.Speed = m[2]
 				if len(m) >= 4 && m[3] != "" {
@@ -209,16 +215,25 @@ func (r *Runner) streamOutput(task *model.TaskItem, pipe io.ReadCloser) {
 				if strings.HasPrefix(line, "# ") {
 					skipped++
 					task.Batch = fmt.Sprintf("下载 %d · 跳过 %d", itemsDone, skipped)
+					task.ETA = formatElapsed(task.StartedAt)
 				} else if !strings.HasPrefix(line, "[") {
 					itemsDone++
 					task.Batch = fmt.Sprintf("下载 %d · 跳过 %d", itemsDone, skipped)
-					if task.Progress < 95 {
-						task.Progress += 4
-					}
+					task.ETA = formatElapsed(task.StartedAt)
 				}
 			}
 		})
 	}
+}
+
+func formatElapsed(start time.Time) string {
+	if start.IsZero() {
+		return "抓取中"
+	}
+	d := time.Since(start).Round(time.Second)
+	mins := int(d.Minutes())
+	secs := int(d.Seconds()) % 60
+	return fmt.Sprintf("已用 %02d:%02d", mins, secs)
 }
 
 func scanLinesOrCR(data []byte, atEOF bool) (advance int, token []byte, err error) {

@@ -98,18 +98,20 @@ type CaptureState struct {
 }
 
 type TaskItem struct {
-	ID       string
-	Title    string
-	URL      string
-	Engine   EngineKind
-	Status   TaskStatus
-	Progress float64 // 0..100
-	Speed    string
-	ETA      string
-	Batch    string
-	OutDir   string
-	Logs     []string
-	ShowLogs bool
+	ID          string
+	Title       string
+	URL         string
+	Engine      EngineKind
+	Status      TaskStatus
+	Progress    float64 // 0..100
+	HasProgress bool
+	StartedAt   time.Time
+	Speed       string
+	ETA         string
+	Batch       string
+	OutDir      string
+	Logs        []string
+	ShowLogs    bool
 }
 
 type SyncSource struct {
