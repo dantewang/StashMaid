@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -422,7 +423,7 @@ func TestStreamOutputProgressModes(t *testing.T) {
 	ytTask := &model.TaskItem{
 		ID: "yt-prog", Engine: model.EngineYTDLP, Status: model.TaskRunning, StartedAt: time.Now(),
 	}
-	runner.streamOutput(ytTask, io.NopCloser(strings.NewReader("[download]  47.5% of   10.00MiB at    2.50MiB/s ETA 00:02\n")))
+	runner.streamOutput(ytTask, io.NopCloser(strings.NewReader("[download]  47.5% of   10.00MiB at    2.50MiB/s ETA 00:02\n")), nil)
 	if !ytTask.HasProgress || ytTask.Progress != 47.5 {
 		t.Fatalf("expected determinate yt-dlp progress 47.5 (HasProgress=true), got %.1f (%v)", ytTask.Progress, ytTask.HasProgress)
 	}
@@ -431,11 +432,78 @@ func TestStreamOutputProgressModes(t *testing.T) {
 		ID: "gdl-prog", Engine: model.EngineGalleryDL, Status: model.TaskRunning, StartedAt: time.Now(),
 	}
 	gdlOut := "# pixiv/1.png\npixiv/2.png\npixiv/3.png\n"
-	runner.streamOutput(gdlTask, io.NopCloser(strings.NewReader(gdlOut)))
+	runner.streamOutput(gdlTask, io.NopCloser(strings.NewReader(gdlOut)), nil)
 	if gdlTask.HasProgress || gdlTask.Progress != 0 {
 		t.Fatalf("expected indeterminate gallery-dl progress (HasProgress=false, Progress=0), got %.1f (%v)", gdlTask.Progress, gdlTask.HasProgress)
 	}
 	if gdlTask.Batch != "下载 2 · 跳过 1" {
 		t.Fatalf("Batch = %q, want '下载 2 · 跳过 1'", gdlTask.Batch)
+	}
+}
+
+func TestRunnerWritesFullLogFile(t *testing.T) {
+	s := model.NewDefaultState()
+	s.Settings.DownloadDir = t.TempDir()
+	s.Settings.ArchiveDir = t.TempDir()
+
+	runner := NewRunner(s, func(fn func()) {
+		s.Mu.Lock()
+		defer s.Mu.Unlock()
+		fn()
+	}, nil)
+
+	task := &model.TaskItem{
+		ID:     fmt.Sprintf("full-log-%d", time.Now().UnixNano()),
+		Title:  "Full Log",
+		Engine: model.EngineYTDLP,
+		Status: model.TaskQueued,
+	}
+	s.Mu.Lock()
+	s.Tasks = []*model.TaskItem{task}
+	s.Mu.Unlock()
+	t.Cleanup(func() {
+		if task.LogFile != "" {
+			_ = os.Remove(task.LogFile)
+		}
+	})
+
+	bin := "sh"
+	args := []string{"-c", "i=1; while [ $i -le 25 ]; do echo log-line-$i; i=$((i+1)); done"}
+	if runtime.GOOS == "windows" {
+		bin = "cmd"
+		args = []string{"/c", "for /L %i in (1,1,25) do @echo log-line-%i"}
+	}
+	runner.Enqueue(task, bin, args, "", "", nil)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		s.Mu.Lock()
+		st := task.Status
+		s.Mu.Unlock()
+		if st == model.TaskDone || st == model.TaskFailed {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	s.Mu.Lock()
+	st := task.Status
+	memCount := len(task.Logs)
+	logFile := task.LogFile
+	s.Mu.Unlock()
+
+	if st != model.TaskDone {
+		t.Fatalf("expected TaskDone, got %s", st)
+	}
+	if memCount != 20 {
+		t.Fatalf("expected bounded 20 in-memory log lines, got %d", memCount)
+	}
+	raw, err := os.ReadFile(logFile)
+	if err != nil {
+		t.Fatalf("expected full log file at %q: %v", logFile, err)
+	}
+	content := string(raw)
+	if !strings.Contains(content, "log-line-1") || !strings.Contains(content, "log-line-25") {
+		t.Fatalf("expected full log file to contain log-line-1..25, got:\n%s", content)
 	}
 }

@@ -5,6 +5,7 @@ package engine
 import (
 	"os/exec"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -40,4 +41,14 @@ func LaunchPixivOAuth(bin string) error {
 		bin = "gallery-dl"
 	}
 	return exec.Command("cmd", "/c", "start", "", "cmd", "/k", bin, "oauth:pixiv").Start()
+}
+
+// OpenFile opens a file (such as a task log) with the OS default handler.
+func OpenFile(path string) {
+	if strings.TrimSpace(path) == "" {
+		return
+	}
+	cmd := exec.Command("cmd", "/c", "start", "", path)
+	hideWindow(cmd)
+	_ = cmd.Start()
 }

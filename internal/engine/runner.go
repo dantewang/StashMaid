@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"stashmaid/internal/model"
 	"strconv"
@@ -44,14 +45,44 @@ func NewRunner(state *model.AppState, update func(fn func()), onSaved func()) *R
 	}
 }
 
+// TaskLogPath returns the full log file path for a task ID.
+func TaskLogPath(taskID string) string {
+	return filepath.Join(os.TempDir(), "stashmaid-logs", taskID+".log")
+}
+
 func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archivePath string, syncSourceID string, cleanup func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.mu.Lock()
 	r.cancels[task.ID] = cancel
 	r.mu.Unlock()
 
+	logPath := TaskLogPath(task.ID)
+	var logFile *os.File
+	var logMu sync.Mutex
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err == nil {
+		if f, err := os.Create(logPath); err == nil {
+			logFile = f
+			r.update(func() {
+				task.LogFile = logPath
+			})
+		}
+	}
+	writeLog := func(line string) {
+		if logFile == nil {
+			return
+		}
+		logMu.Lock()
+		_, _ = fmt.Fprintln(logFile, line)
+		logMu.Unlock()
+	}
+
 	go func() {
 		defer func() {
+			if logFile != nil {
+				logMu.Lock()
+				_ = logFile.Close()
+				logMu.Unlock()
+			}
 			if cleanup != nil {
 				cleanup()
 			}
@@ -64,17 +95,19 @@ func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archiv
 		case r.sem <- struct{}{}:
 			defer func() { <-r.sem }()
 		case <-ctx.Done():
-			r.markStopped(task, model.TaskPaused, "已取消")
+			r.markStopped(task, model.TaskPaused, "已取消", writeLog)
 			return
 		}
 
+		cmdLine := "$ " + bin + " " + strings.Join(args, " ")
+		writeLog(cmdLine)
 		r.update(func() {
 			task.Status = model.TaskRunning
 			task.Progress = 0
 			task.HasProgress = false
 			task.StartedAt = time.Now()
 			task.ETA = "启动中..."
-			task.Logs = append(task.Logs, "$ "+bin+" "+strings.Join(args, " "))
+			task.Logs = appendTrimmedLog(task.Logs, cmdLine)
 		})
 
 		_ = os.MkdirAll(r.state.Settings.DownloadDir, 0o755)
@@ -88,23 +121,23 @@ func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archiv
 		stderr, _ := cmd.StderrPipe()
 
 		if err := cmd.Start(); err != nil {
-			r.markStopped(task, model.TaskFailed, err.Error())
+			r.markStopped(task, model.TaskFailed, err.Error(), writeLog)
 			return
 		}
 
 		var wg sync.WaitGroup
 		wg.Add(2)
-		go func() { defer wg.Done(); r.streamOutput(task, stdout) }()
-		go func() { defer wg.Done(); r.streamOutput(task, stderr) }()
+		go func() { defer wg.Done(); r.streamOutput(task, stdout, writeLog) }()
+		go func() { defer wg.Done(); r.streamOutput(task, stderr, writeLog) }()
 		wg.Wait()
 
 		err := cmd.Wait()
 		if ctx.Err() != nil {
-			r.markStopped(task, model.TaskPaused, "已暂停")
+			r.markStopped(task, model.TaskPaused, "已暂停", writeLog)
 			return
 		}
 		if err != nil {
-			r.markStopped(task, model.TaskFailed, "退出异常: "+err.Error())
+			r.markStopped(task, model.TaskFailed, "退出异常: "+err.Error(), writeLog)
 			return
 		}
 
@@ -168,16 +201,27 @@ func utf8Env(base []string) []string {
 	return append(out, "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
 }
 
-func (r *Runner) markStopped(task *model.TaskItem, status model.TaskStatus, msg string) {
+func appendTrimmedLog(logs []string, line string) []string {
+	logs = append(logs, line)
+	if len(logs) > 20 {
+		logs = logs[len(logs)-20:]
+	}
+	return logs
+}
+
+func (r *Runner) markStopped(task *model.TaskItem, status model.TaskStatus, msg string, writeLog func(string)) {
+	if writeLog != nil {
+		writeLog("[stashmaid] " + msg)
+	}
 	r.update(func() {
 		task.Status = status
 		task.Speed = "-"
 		task.ETA = msg
-		task.Logs = append(task.Logs, "[stashmaid] "+msg)
+		task.Logs = appendTrimmedLog(task.Logs, "[stashmaid] "+msg)
 	})
 }
 
-func (r *Runner) streamOutput(task *model.TaskItem, pipe io.ReadCloser) {
+func (r *Runner) streamOutput(task *model.TaskItem, pipe io.ReadCloser, writeLog func(string)) {
 	if pipe == nil {
 		return
 	}
@@ -191,11 +235,11 @@ func (r *Runner) streamOutput(task *model.TaskItem, pipe io.ReadCloser) {
 		if line == "" {
 			continue
 		}
+		if writeLog != nil {
+			writeLog(line)
+		}
 		r.update(func() {
-			task.Logs = append(task.Logs, line)
-			if len(task.Logs) > 200 {
-				task.Logs = task.Logs[len(task.Logs)-200:]
-			}
+			task.Logs = appendTrimmedLog(task.Logs, line)
 
 			if m := ytProgressRe.FindStringSubmatch(line); len(m) >= 3 {
 				if p, err := strconv.ParseFloat(m[1], 64); err == nil {

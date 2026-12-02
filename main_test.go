@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"stashmaid/internal/model"
 	"testing"
 )
@@ -60,5 +62,34 @@ func TestRefreshCaptureRouteKeepsCustomSameEnginePreset(t *testing.T) {
 	}
 	if s.Capture.ActivePreset == custom.ID {
 		t.Fatalf("expected ActivePreset to switch away from gallery-dl preset on YouTube URL")
+	}
+}
+
+func TestClearDoneDeletesSucceededTaskLogFile(t *testing.T) {
+	dir := t.TempDir()
+	doneLog := filepath.Join(dir, "done.log")
+	failedLog := filepath.Join(dir, "failed.log")
+	if err := os.WriteFile(doneLog, []byte("done log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(failedLog, []byte("failed log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := model.NewDefaultState()
+	s.Tasks = []*model.TaskItem{
+		{ID: "t-done", Status: model.TaskDone, LogFile: doneLog},
+		{ID: "t-fail", Status: model.TaskFailed, LogFile: failedLog},
+	}
+	s.ClearDoneTasks()
+
+	if len(s.Tasks) != 1 || s.Tasks[0].ID != "t-fail" {
+		t.Fatalf("expected only t-fail to remain, got %+v", s.Tasks)
+	}
+	if _, err := os.Stat(doneLog); !os.IsNotExist(err) {
+		t.Fatalf("expected done log %q to be deleted", doneLog)
+	}
+	if _, err := os.Stat(failedLog); err != nil {
+		t.Fatalf("expected failed log %q to remain: %v", failedLog, err)
 	}
 }

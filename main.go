@@ -144,13 +144,7 @@ func main() {
 			}
 		},
 		OnClearDone: func() {
-			kept := state.Tasks[:0]
-			for _, t := range state.Tasks {
-				if t.Status != model.TaskDone {
-					kept = append(kept, t)
-				}
-			}
-			state.Tasks = kept
+			state.ClearDoneTasks()
 		},
 		OnOpenDir: func(dir string) {
 			if strings.TrimSpace(dir) == "" {
@@ -158,6 +152,7 @@ func main() {
 			}
 			engine.OpenDir(dir)
 		},
+		OnOpenFile: engine.OpenFile,
 		OnPickDir: func(title string, current string, onPicked func(string)) {
 			go func() {
 				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{

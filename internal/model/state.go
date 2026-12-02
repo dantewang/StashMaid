@@ -111,6 +111,7 @@ type TaskItem struct {
 	Batch       string
 	OutDir      string
 	Logs        []string
+	LogFile     string
 	ShowLogs    bool
 }
 
@@ -190,6 +191,7 @@ type Handlers struct {
 	OnToggleTask     func(id string)
 	OnClearDone      func()
 	OnOpenDir        func(dir string)
+	OnOpenFile       func(path string)
 	OnPickDir        func(title string, current string, onPicked func(string))
 	OnPickFile       func(title string, current string, onPicked func(string))
 	OnSyncSource     func(id string)
@@ -853,6 +855,20 @@ func (s *AppState) RunningCount() int {
 		}
 	}
 	return n
+}
+
+func (s *AppState) ClearDoneTasks() {
+	kept := make([]*TaskItem, 0, len(s.Tasks))
+	for _, t := range s.Tasks {
+		if t.Status == TaskDone {
+			if t.LogFile != "" {
+				_ = os.Remove(t.LogFile)
+			}
+			continue
+		}
+		kept = append(kept, t)
+	}
+	s.Tasks = kept
 }
 
 func (s *AppState) HasEngine(eng EngineKind) bool {

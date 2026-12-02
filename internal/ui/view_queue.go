@@ -19,13 +19,7 @@ func renderQueueView(c *mui.Context, s *model.AppState) {
 					s.Handlers.OnClearDone()
 					return
 				}
-				kept := s.Tasks[:0]
-				for _, t := range s.Tasks {
-					if t.Status != model.TaskDone {
-						kept = append(kept, t)
-					}
-				}
-				s.Tasks = kept
+				s.ClearDoneTasks()
 			})
 		})
 
@@ -157,12 +151,21 @@ func renderQueueView(c *mui.Context, s *model.AppState) {
 								mui.Text(c, "ETA: "+t.ETA).FontSize(12).TextColor(footCol)
 							}
 						})
-						logLabel := "日志 ▾"
-						if t.ShowLogs {
-							logLabel = "日志 ▴"
-						}
-						LightButton(c, logLabel, 34, "展开/收起 CLI 实时输出", func() {
-							t.ShowLogs = !t.ShowLogs
+						mui.Row(c).Gap(6).AlignItems(mui.Center).Children(func() {
+							logLabel := "日志 ▾"
+							if t.ShowLogs {
+								logLabel = "日志 ▴"
+							}
+							LightButton(c, logLabel, 34, "展开/收起最近 6 行输出", func() {
+								t.ShowLogs = !t.ShowLogs
+							})
+							if t.LogFile != "" {
+								LightButton(c, "完整日志 ↗", 34, "在默认编辑器中打开完整日志文件", func() {
+									if s.Handlers.OnOpenFile != nil {
+										s.Handlers.OnOpenFile(t.LogFile)
+									}
+								})
+							}
 						})
 					})
 				}, btnLabel, "", func() {

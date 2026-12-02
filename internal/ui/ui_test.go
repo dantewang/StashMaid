@@ -157,14 +157,30 @@ func TestSnapshotViews(t *testing.T) {
 	s.Capture.ArchiveCount = 412
 	s.Tasks = []*model.TaskItem{
 		{
+			ID: "run-gdl", Title: "Pixiv · 画师 #12345678（流式抓取）",
+			URL: "https://www.pixiv.net/users/12345678", Engine: model.EngineGalleryDL,
+			Status: model.TaskRunning, HasProgress: false, Speed: "-", ETA: "已用 00:42", Batch: "下载 24 · 跳过 108",
+			LogFile: `C:\Users\dante_local\AppData\Local\Temp\stashmaid-logs\run-gdl.log`, ShowLogs: true,
+			Logs: []string{
+				`pixiv/Miv4t/124908110 - 春日/01.png`,
+				`pixiv/Miv4t/124908111 - 夕阳/01.png`,
+				`pixiv/Miv4t/124908112 - 夜空/01.png`,
+				`# pixiv/Miv4t/124908113 - 跳过已存在.png`,
+				`pixiv/Miv4t/124908114 - 星空插画/01.png`,
+				`pixiv/Miv4t/124908115 - 角色设定稿/01.png`,
+			},
+		},
+		{
 			ID: "run-1", Title: "YouTube · 4K 纪录片合集",
 			URL: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", Engine: model.EngineYTDLP,
 			Status: model.TaskRunning, Progress: 41, HasProgress: true, Speed: "18.2 MB/s", ETA: "01:08", Batch: "3/7 · 跳过 12 项",
+			LogFile: `C:\Users\dante_local\AppData\Local\Temp\stashmaid-logs\run-1.log`,
 		},
 		{
-			ID: "done-1", Title: "Pixiv · 画师 #12345678",
-			URL: "https://www.pixiv.net/users/12345678", Engine: model.EngineGalleryDL,
-			Status: model.TaskDone, Progress: 100, Speed: "-", ETA: "完成", Batch: "8/8 · 跳过 412 项",
+			ID: "done-1", Title: "Pixiv · 画师 #87654321",
+			URL: "https://www.pixiv.net/users/87654321", Engine: model.EngineGalleryDL,
+			Status: model.TaskDone, Progress: 100, HasProgress: true, Speed: "-", ETA: "完成", Batch: "8/8 · 跳过 412 项",
+			LogFile: `C:\Users\dante_local\AppData\Local\Temp\stashmaid-logs\done-1.log`,
 		},
 	}
 	s.Syncs = []*model.SyncSource{
@@ -213,6 +229,12 @@ func TestSnapshotViews(t *testing.T) {
 
 	save("snap_01_capture.png")
 
+	s.BinariesDetected = true
+	s.Capture.IsPixiv = true
+	s.PixivAuthOK = false
+	save("snap_01_pixiv_oauth.png")
+	s.PixivAuthOK = true
+
 	s.Capture.CLIOpen = true
 	save("snap_01_capture_cli_open.png")
 	s.Capture.CLIOpen = false
@@ -242,6 +264,7 @@ func TestSnapshotViews(t *testing.T) {
 
 	s.ActiveView = model.ViewQueue
 	save("snap_02_queue.png")
+	save("snap_02_queue_ux.png")
 
 	s.ActiveView = model.ViewSync
 	save("snap_03_sync.png")
