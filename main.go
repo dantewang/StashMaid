@@ -238,6 +238,28 @@ func main() {
 			saveCfg()
 			state.StatusMsg = "预设已保存"
 		},
+		OnPixivOAuth: func() {
+			bin := state.Settings.GalleryDLPath
+			if b, ok := state.Binaries["gallery-dl"]; ok && b.Found && b.Path != "" {
+				bin = b.Path
+			}
+			if strings.TrimSpace(bin) == "" {
+				bin = "gallery-dl"
+			}
+			if err := engine.LaunchPixivOAuth(bin); err != nil {
+				state.StatusMsg = "启动授权终端失败: " + err.Error()
+				return
+			}
+			state.StatusMsg = "已打开 Pixiv 授权终端"
+		},
+		OnCheckPixivAuth: func() {
+			state.PixivAuthOK = engine.HasPixivAuth(state.Settings.GalleryDLConfigPath)
+			if state.PixivAuthOK {
+				state.StatusMsg = "已检测到 Pixiv 授权凭据"
+			} else {
+				state.StatusMsg = "尚未检测到 Pixiv 授权凭据"
+			}
+		},
 	}
 
 	mygo.App.WhenReady(func() {
@@ -315,7 +337,11 @@ func main() {
 func refreshCaptureRoute(state *model.AppState, raw string, autoSelectPreset bool) {
 	res := engine.RouteURL(raw)
 	state.Capture.DualSupported = res.DualSupported
+	state.Capture.IsPixiv = res.IsPixiv
 	state.Capture.SourceKey = res.SourceKey
+	if res.IsPixiv {
+		state.PixivAuthOK = engine.HasPixivAuth(state.Settings.GalleryDLConfigPath)
+	}
 	chosen := res.Engine
 	if res.DualSupported && state.BinariesDetected && !state.HasEngine(chosen) {
 		alt := model.EngineYTDLP

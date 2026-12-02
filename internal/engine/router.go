@@ -11,6 +11,7 @@ type RouteResult struct {
 	Engine        model.EngineKind
 	DualSupported bool
 	IsPlaylist    bool
+	IsPixiv       bool
 	SourceKey     string
 	Label         string
 }
@@ -75,6 +76,7 @@ func RouteURL(raw string) RouteResult {
 		parts = strings.Split(pathTrim, "/")
 	}
 	isPlaylist := detectPlaylistURL(host, u.Path, u.RawQuery)
+	isPixiv := host == "pixiv.net" || strings.HasSuffix(host, ".pixiv.net")
 
 	for _, g := range galleryOnlyHosts {
 		if host == g || strings.HasSuffix(host, "."+g) {
@@ -83,6 +85,7 @@ func RouteURL(raw string) RouteResult {
 				Engine:        model.EngineGalleryDL,
 				DualSupported: false,
 				IsPlaylist:    isPlaylist,
+				IsPixiv:       isPixiv,
 				SourceKey:     key,
 				Label:         buildLabel(host, parts),
 			}

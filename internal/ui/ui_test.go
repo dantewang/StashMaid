@@ -111,6 +111,20 @@ func TestRenderAllViews(t *testing.T) {
 	if !tester.HasText("NO ENGINE") {
 		t.Fatalf("expected NO ENGINE alert card when both engines are missing")
 	}
+
+	// Pixiv OAuth prompt card when gallery-dl is available, IsPixiv is true, and PixivAuthOK is false
+	s.Binaries["gallery-dl"] = model.BinaryInfo{Name: "gallery-dl", Found: true}
+	s.Capture.IsPixiv = true
+	s.PixivAuthOK = false
+	tester.Frame()
+	if !tester.HasText("PIXIV OAUTH") || !tester.HasText("启动授权终端 ↗") {
+		t.Fatalf("expected PIXIV OAUTH prompt card when PixivAuthOK is false")
+	}
+	s.PixivAuthOK = true
+	tester.Frame()
+	if tester.HasText("PIXIV OAUTH") {
+		t.Fatalf("did not expect PIXIV OAUTH card when PixivAuthOK is true")
+	}
 }
 
 func TestSnapshotViews(t *testing.T) {

@@ -32,3 +32,12 @@ func configureCancel(cmd *exec.Cmd) {
 		return nil
 	}
 }
+
+// LaunchPixivOAuth opens a visible terminal window running `gallery-dl oauth:pixiv`
+// so the user can complete Pixiv OAuth login directly via gallery-dl's prompt.
+func LaunchPixivOAuth(bin string) error {
+	if bin == "" {
+		bin = "gallery-dl"
+	}
+	return exec.Command("cmd", "/c", "start", "", "cmd", "/k", bin, "oauth:pixiv").Start()
+}

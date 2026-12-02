@@ -52,6 +52,7 @@ type CaptureState struct {
 	URL           string
 	Engine        EngineKind
 	DualSupported bool
+	IsPixiv       bool
 	SourceKey     string
 	ActivePreset  string
 	Modified      bool
@@ -194,6 +195,8 @@ type Handlers struct {
 	OnDetectBins     func()
 	OnSaveSettings   func()
 	OnPresetsChanged func()
+	OnPixivOAuth     func()
+	OnCheckPixivAuth func()
 	BuildCLIPreview  func(s *AppState) string
 	BuildPathPreview func(s *AppState) string
 }
@@ -245,6 +248,7 @@ type AppState struct {
 	History          []HistoryEntry
 	Binaries         map[string]BinaryInfo
 	BinariesDetected bool
+	PixivAuthOK      bool
 	Settings         Settings
 	StatusMsg        string
 

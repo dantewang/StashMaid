@@ -374,3 +374,42 @@ func TestRunnerCancelTerminatesProcessTree(t *testing.T) {
 	s.Mu.Unlock()
 	t.Fatalf("expected task to become paused after Cancel within 4s, got status=%s eta=%q", st, eta)
 }
+
+func TestHasPixivAuthInPaths(t *testing.T) {
+	dir := t.TempDir()
+	missingCfg := filepath.Join(dir, "missing.json")
+	missingCache := filepath.Join(dir, "missing.sqlite3")
+	if hasPixivAuthInPaths([]string{missingCfg}, []string{missingCache}) {
+		t.Fatalf("expected false when neither config nor cache exists")
+	}
+
+	// Config with explicit refresh-token
+	cfgToken := filepath.Join(dir, "with_token.json")
+	if err := os.WriteFile(cfgToken, []byte(`{"extractor":{"pixiv":{"refresh-token":"tok-123"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !hasPixivAuthInPaths([]string{cfgToken}, []string{missingCache}) {
+		t.Fatalf("expected true when extractor.pixiv.refresh-token is configured")
+	}
+
+	// Config with "cache" only and no cache db -> false
+	cfgCacheOnly := filepath.Join(dir, "cache_only.json")
+	if err := os.WriteFile(cfgCacheOnly, []byte(`{"extractor":{"pixiv":{"refresh-token":"cache"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if hasPixivAuthInPaths([]string{cfgCacheOnly}, []string{missingCache}) {
+		t.Fatalf("expected false when refresh-token is 'cache' without cache db")
+	}
+
+	// SQLite cache containing _refresh_token_cache
+	cacheDB := filepath.Join(dir, "cache.sqlite3")
+	buf := make([]byte, 256)
+	copy(buf, "SQLite format 3\x00")
+	copy(buf[120:], "gallery_dl.extractor.pixiv._refresh_token_cache-user")
+	if err := os.WriteFile(cacheDB, buf, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !hasPixivAuthInPaths([]string{cfgCacheOnly}, []string{cacheDB}) {
+		t.Fatalf("expected true when cache db contains _refresh_token_cache")
+	}
+}

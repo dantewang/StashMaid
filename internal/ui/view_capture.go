@@ -136,6 +136,32 @@ func renderCaptureView(c *mui.Context, s *model.AppState) {
 			})
 		}
 
+		// Pixiv OAuth Prompt Card
+		if s.Capture.IsPixiv && s.BinariesDetected && s.HasEngine(model.EngineGalleryDL) && !s.PixivAuthOK {
+			mui.Box(c).Height(18)
+			NotchCard(c, false, func() {
+				mui.Row(c).Gap(10).AlignItems(mui.Center).Children(func() {
+					mui.Row(c).Padding(4, 10).Background(ColCyan).Children(func() {
+						mui.Text(c, "PIXIV OAUTH").FontSize(11).Bold().TextColor(ColBlack)
+					})
+					mui.Text(c, "未检测到 Pixiv 登录凭据").FontSize(18).Bold().TextColor(ColBlack)
+				})
+			}, func() {
+				mui.Row(c).Gap(12).AlignItems(mui.Center).Children(func() {
+					mui.Text(c, "gallery-dl 下载 Pixiv 需先完成授权").FontSize(12).TextColor(ColLightMuted)
+					LightButton(c, "重新检测 ↻", 34, "授权完成后重新检测本地凭据", func() {
+						if s.Handlers.OnCheckPixivAuth != nil {
+							s.Handlers.OnCheckPixivAuth()
+						}
+					})
+				})
+			}, "启动授权终端 ↗", "弹出终端运行 gallery-dl oauth:pixiv", func() {
+				if s.Handlers.OnPixivOAuth != nil {
+					s.Handlers.OnPixivOAuth()
+				}
+			})
+		}
+
 		// Inline Expanded Parameter Notched Card (Hidden by default when using presets!)
 		if s.Capture.InlineOpen {
 			mui.Box(c).Height(20)
