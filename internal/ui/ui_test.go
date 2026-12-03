@@ -306,6 +306,8 @@ func TestSnapshotViews(t *testing.T) {
 		},
 	)
 	save("snap_02_queue_auth_diag.png")
+	tester.Scroll(640, 420, 0, 720)
+	save("snap_02_queue_auth_diag_scrolled.png")
 
 	s.ActiveView = model.ViewSync
 	save("snap_03_sync.png")
@@ -325,6 +327,8 @@ func TestSnapshotViews(t *testing.T) {
 	s.OAuthSite = "pixiv"
 	save("snap_05_settings.png")
 	save("snap_05_settings_auth.png")
+	tester.Scroll(640, 420, 0, 650)
+	save("snap_05_settings_auth_scrolled.png")
 }
 
 func TestSnapshotScrollbars(t *testing.T) {

@@ -67,94 +67,12 @@ func main() {
 
 	runner = engine.NewRunner(state, updateUI, saveCfg)
 
-	state.Handlers = model.Handlers{
-		BuildCLIPreview:  engine.FormatCLIPreview,
-		BuildPathPreview: engine.ResolvePathPreview,
-		OnURLChanged: func(raw string) {
-			refreshCaptureRoute(state, raw, true)
-		},
-		OnExecute: func() {
-			rawURL := strings.TrimSpace(state.Capture.URL)
-			if rawURL == "" {
-				return
-			}
-			if state.BinariesDetected && !state.HasEngine(state.Capture.Engine) {
-				state.StatusMsg = fmt.Sprintf("未检测到 %s · 请在 05 SYS 配置路径", state.Capture.Engine)
-				return
-			}
-			state.StatusMsg = ""
-			route := engine.RouteURL(rawURL)
-			sourceKey := state.Capture.SourceKey
-			if sourceKey == "" {
-				sourceKey = route.SourceKey
-			}
-			bin, args, cleanup, err := engine.PrepareCommand(state, rawURL, state.Capture.Engine, sourceKey)
-			if err != nil {
-				state.StatusMsg = "生成命令配置失败: " + err.Error()
-				return
-			}
-			archPath := ""
-			if state.Capture.ArchiveEnabled {
-				archPath = engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, state.Capture.Engine, sourceKey)
-			}
-
-			task := &model.TaskItem{
-				ID:       fmt.Sprintf("t-%d", time.Now().UnixNano()),
-				Title:    route.Label,
-				URL:      rawURL,
-				Engine:   state.Capture.Engine,
-				Status:   model.TaskQueued,
-				Progress: 0,
-				Speed:    "-",
-				ETA:      "排队中",
-				Batch:    "准备中",
-				OutDir:   state.Settings.DownloadDir,
-			}
-			state.Tasks = append([]*model.TaskItem{task}, state.Tasks...)
-
-			addHistory(state, route.Label, rawURL)
-			syncID := upsertSyncSource(state, route, state.Capture.Engine, sourceKey)
-			state.ActiveView = model.ViewQueue
-			saveCfg()
-
-			runner.Enqueue(task, bin, args, archPath, syncID, cleanup)
-		},
-		OnToggleTask: func(id string) {
-			for _, t := range state.Tasks {
-				if t.ID != id {
-					continue
-				}
-				if t.Status == model.TaskRunning || t.Status == model.TaskQueued {
-					runner.Cancel(t.ID)
-					return
-				}
-				if t.Status == model.TaskPaused || t.Status == model.TaskFailed {
-					route := engine.RouteURL(t.URL)
-					bin, args, cleanup, err := engine.PrepareCommand(state, t.URL, t.Engine, route.SourceKey)
-					if err != nil {
-						state.StatusMsg = "生成命令配置失败: " + err.Error()
-						return
-					}
-					archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, t.Engine, route.SourceKey)
-					t.Status = model.TaskQueued
-					t.Progress = 0
-					t.ETA = "排队中"
-					runner.Enqueue(t, bin, args, archPath, "", cleanup)
-				}
-				return
-			}
-		},
-		OnClearDone: func() {
-			state.ClearDoneTasks()
-		},
-		OnOpenDir: func(dir string) {
-			if strings.TrimSpace(dir) == "" {
-				dir = state.Settings.DownloadDir
-			}
-			engine.OpenDir(dir)
-		},
-		OnOpenFile: engine.OpenFile,
-		OnPickDir: func(title string, current string, onPicked func(string)) {
+	wireHandlers(state, runner, appDeps{
+		updateUI: updateUI,
+		saveCfg:  saveCfg,
+		openDir:  engine.OpenDir,
+		openFile: engine.OpenFile,
+		pickDir: func(title, current string, done func(string)) {
 			go func() {
 				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 					Parent:      win,
@@ -165,19 +83,12 @@ func main() {
 				if err != nil || len(paths) == 0 || strings.TrimSpace(paths[0]) == "" {
 					return
 				}
-				picked := paths[0]
-				updateUI(func() {
-					if onPicked != nil {
-						onPicked(picked)
-					}
-					refreshCaptureRoute(state, state.Capture.URL, false)
-					refreshSyncCounts(state)
-					saveCfg()
-					state.StatusMsg = "目录已更新并保存"
-				})
+				if done != nil {
+					done(paths[0])
+				}
 			}()
 		},
-		OnPickFile: func(title string, current string, onPicked func(string)) {
+		pickFile: func(title, current string, done func(string)) {
 			go func() {
 				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 					Parent:      win,
@@ -188,69 +99,13 @@ func main() {
 				if err != nil || len(paths) == 0 || strings.TrimSpace(paths[0]) == "" {
 					return
 				}
-				picked := paths[0]
-				updateUI(func() {
-					if onPicked != nil {
-						onPicked(picked)
-					}
-					saveCfg()
-					refreshCookiesSummary(state)
-					state.StatusMsg = "文件已选择并保存"
-				})
-			}()
-		},
-		OnSyncSource: func(id string) {
-			startSyncForID(state, runner, id)
-		},
-		OnSyncAll: func() {
-			for _, src := range state.Syncs {
-				if !src.Checking {
-					startSyncForID(state, runner, src.ID)
+				if done != nil {
+					done(paths[0])
 				}
-			}
-		},
-		OnDetectBins: func() {
-			state.StatusMsg = "正在检测本机命令行..."
-			settingsCopy := state.Settings
-			go func() {
-				bins := engine.DetectBinaries(settingsCopy)
-				updateUI(func() {
-					state.Binaries = bins
-					state.BinariesDetected = true
-					refreshCaptureRoute(state, state.Capture.URL, false)
-					state.StatusMsg = "本机引擎检测完成"
-				})
 			}()
 		},
-		OnSaveSettings: func() {
-			if !state.Capture.Modified {
-				state.Capture.Cookies = state.Settings.DefaultCookies
-				state.Capture.CookiesFile = state.Settings.DefaultCookiesFile
-				state.Capture.Proxy = state.Settings.DefaultProxy
-			}
-			saveCfg()
-			refreshCookiesSummary(state)
-			state.StatusMsg = "配置已保存"
-		},
-		OnPresetsChanged: func() {
-			saveCfg()
-			state.StatusMsg = "预设已保存"
-		},
-		OnPixivOAuth: func() {
-			launchGalleryDLOAuth(state, "pixiv")
-		},
-		OnGalleryDLOAuth: func(site string) {
-			launchGalleryDLOAuth(state, site)
-		},
-		OnCheckPixivAuth: func() {
-			state.PixivAuthOK = engine.HasPixivAuth(state.Settings.GalleryDLConfigPath)
-			if state.PixivAuthOK {
-				state.StatusMsg = "已检测到 Pixiv 授权凭据"
-			} else {
-				state.StatusMsg = "尚未检测到 Pixiv 授权凭据"
-			}
-		},
-	}
+		launchOAuth: engine.LaunchGalleryDLOAuth,
+	})
 
 	mygo.App.WhenReady(func() {
 		win = mygo.NewWindow(mygo.WindowOptions{
@@ -391,7 +246,209 @@ func refreshCookiesSummary(state *model.AppState) {
 	state.CookiesSummary = sum.FormatSummary()
 }
 
-func launchGalleryDLOAuth(state *model.AppState, site string) {
+type appDeps struct {
+	updateUI    func(func())
+	saveCfg     func()
+	openDir     func(string)
+	openFile    func(string)
+	pickDir     func(title, current string, done func(string))
+	pickFile    func(title, current string, done func(string))
+	launchOAuth func(bin, site string) error
+}
+
+func wireHandlers(state *model.AppState, runner *engine.Runner, deps appDeps) {
+	saveCfg := func() {
+		if deps.saveCfg != nil {
+			deps.saveCfg()
+		}
+	}
+	applyAsync := func(fn func()) {
+		if deps.updateUI != nil {
+			deps.updateUI(fn)
+			return
+		}
+		fn()
+	}
+
+	state.Handlers = model.Handlers{
+		BuildCLIPreview:  engine.FormatCLIPreview,
+		BuildPathPreview: engine.ResolvePathPreview,
+		OnURLChanged: func(raw string) {
+			refreshCaptureRoute(state, raw, true)
+		},
+		OnExecute: func() {
+			rawURL := strings.TrimSpace(state.Capture.URL)
+			if rawURL == "" {
+				return
+			}
+			if state.BinariesDetected && !state.HasEngine(state.Capture.Engine) {
+				state.StatusMsg = fmt.Sprintf("未检测到 %s · 请在 05 SYS 配置路径", state.Capture.Engine)
+				return
+			}
+			state.StatusMsg = ""
+			route := engine.RouteURL(rawURL)
+			sourceKey := state.Capture.SourceKey
+			if sourceKey == "" {
+				sourceKey = route.SourceKey
+			}
+			bin, args, cleanup, err := engine.PrepareCommand(state, rawURL, state.Capture.Engine, sourceKey)
+			if err != nil {
+				state.StatusMsg = "生成命令配置失败: " + err.Error()
+				return
+			}
+			archPath := ""
+			if state.Capture.ArchiveEnabled {
+				archPath = engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, state.Capture.Engine, sourceKey)
+			}
+
+			task := &model.TaskItem{
+				ID:       fmt.Sprintf("t-%d", time.Now().UnixNano()),
+				Title:    route.Label,
+				URL:      rawURL,
+				Engine:   state.Capture.Engine,
+				Status:   model.TaskQueued,
+				Progress: 0,
+				Speed:    "-",
+				ETA:      "排队中",
+				Batch:    "准备中",
+				OutDir:   state.Settings.DownloadDir,
+			}
+			state.Tasks = append([]*model.TaskItem{task}, state.Tasks...)
+
+			addHistory(state, route.Label, rawURL)
+			syncID := upsertSyncSource(state, route, state.Capture.Engine, sourceKey)
+			state.ActiveView = model.ViewQueue
+			saveCfg()
+
+			runner.Enqueue(task, bin, args, archPath, syncID, cleanup)
+		},
+		OnToggleTask: func(id string) {
+			for _, t := range state.Tasks {
+				if t.ID != id {
+					continue
+				}
+				if t.Status == model.TaskRunning || t.Status == model.TaskQueued {
+					runner.Cancel(t.ID)
+					return
+				}
+				if t.Status == model.TaskPaused || t.Status == model.TaskFailed {
+					route := engine.RouteURL(t.URL)
+					bin, args, cleanup, err := engine.PrepareCommand(state, t.URL, t.Engine, route.SourceKey)
+					if err != nil {
+						state.StatusMsg = "生成命令配置失败: " + err.Error()
+						return
+					}
+					archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, t.Engine, route.SourceKey)
+					t.Status = model.TaskQueued
+					t.Progress = 0
+					t.ETA = "排队中"
+					runner.Enqueue(t, bin, args, archPath, "", cleanup)
+				}
+				return
+			}
+		},
+		OnClearDone: func() {
+			state.ClearDoneTasks()
+		},
+		OnOpenDir: func(dir string) {
+			if strings.TrimSpace(dir) == "" {
+				dir = state.Settings.DownloadDir
+			}
+			if deps.openDir != nil {
+				deps.openDir(dir)
+			}
+		},
+		OnOpenFile: func(path string) {
+			if deps.openFile != nil {
+				deps.openFile(path)
+			}
+		},
+		OnPickDir: func(title string, current string, onPicked func(string)) {
+			if deps.pickDir == nil {
+				return
+			}
+			deps.pickDir(title, current, func(picked string) {
+				applyAsync(func() {
+					if onPicked != nil {
+						onPicked(picked)
+					}
+					refreshCaptureRoute(state, state.Capture.URL, false)
+					refreshSyncCounts(state)
+					saveCfg()
+					state.StatusMsg = "目录已更新并保存"
+				})
+			})
+		},
+		OnPickFile: func(title string, current string, onPicked func(string)) {
+			if deps.pickFile == nil {
+				return
+			}
+			deps.pickFile(title, current, func(picked string) {
+				applyAsync(func() {
+					if onPicked != nil {
+						onPicked(picked)
+					}
+					saveCfg()
+					refreshCookiesSummary(state)
+					state.StatusMsg = "文件已选择并保存"
+				})
+			})
+		},
+		OnSyncSource: func(id string) {
+			startSyncForID(state, runner, id)
+		},
+		OnSyncAll: func() {
+			for _, src := range state.Syncs {
+				if !src.Checking {
+					startSyncForID(state, runner, src.ID)
+				}
+			}
+		},
+		OnDetectBins: func() {
+			state.StatusMsg = "正在检测本机命令行..."
+			settingsCopy := state.Settings
+			go func() {
+				bins := engine.DetectBinaries(settingsCopy)
+				applyAsync(func() {
+					state.Binaries = bins
+					state.BinariesDetected = true
+					refreshCaptureRoute(state, state.Capture.URL, false)
+					state.StatusMsg = "本机引擎检测完成"
+				})
+			}()
+		},
+		OnSaveSettings: func() {
+			if !state.Capture.Modified {
+				state.Capture.Cookies = state.Settings.DefaultCookies
+				state.Capture.CookiesFile = state.Settings.DefaultCookiesFile
+				state.Capture.Proxy = state.Settings.DefaultProxy
+			}
+			saveCfg()
+			refreshCookiesSummary(state)
+			state.StatusMsg = "配置已保存"
+		},
+		OnPresetsChanged: func() {
+			saveCfg()
+			state.StatusMsg = "预设已保存"
+		},
+		OnPixivOAuth: func() {
+			launchGalleryDLOAuth(state, "pixiv", deps.launchOAuth)
+		},
+		OnGalleryDLOAuth: func(site string) {
+			launchGalleryDLOAuth(state, site, deps.launchOAuth)
+		},
+		OnCheckPixivAuth: func() {
+			state.PixivAuthOK = engine.HasPixivAuth(state.Settings.GalleryDLConfigPath)
+			if state.PixivAuthOK {
+				state.StatusMsg = "已检测到 Pixiv 授权凭据"
+			} else {
+				state.StatusMsg = "尚未检测到 Pixiv 授权凭据"
+			}
+		},
+	}
+}
+
+func launchGalleryDLOAuth(state *model.AppState, site string, launcher func(bin, site string) error) {
 	bin := state.Settings.GalleryDLPath
 	if b, ok := state.Binaries["gallery-dl"]; ok && b.Found && b.Path != "" {
 		bin = b.Path
@@ -402,7 +459,10 @@ func launchGalleryDLOAuth(state *model.AppState, site string) {
 	if strings.TrimSpace(site) == "" {
 		site = "pixiv"
 	}
-	if err := engine.LaunchGalleryDLOAuth(bin, site); err != nil {
+	if launcher == nil {
+		launcher = engine.LaunchGalleryDLOAuth
+	}
+	if err := launcher(bin, site); err != nil {
 		state.StatusMsg = "启动授权终端失败: " + err.Error()
 		return
 	}
