@@ -105,6 +105,8 @@ func (r *Runner) Enqueue(task *model.TaskItem, bin string, args []string, archiv
 			task.Status = model.TaskRunning
 			task.Progress = 0
 			task.HasProgress = false
+			task.AuthHint = ""
+			task.AuthAction = ""
 			task.StartedAt = time.Now()
 			task.ETA = "启动中..."
 			task.Logs = appendTrimmedLog(task.Logs, cmdLine)
@@ -218,6 +220,9 @@ func (r *Runner) markStopped(task *model.TaskItem, status model.TaskStatus, msg 
 		task.Speed = "-"
 		task.ETA = msg
 		task.Logs = appendTrimmedLog(task.Logs, "[stashmaid] "+msg)
+		if status == model.TaskFailed {
+			task.AuthHint, task.AuthAction = DiagnoseAuthFailure(task.Logs)
+		}
 	})
 }
 

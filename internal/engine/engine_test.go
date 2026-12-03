@@ -562,3 +562,62 @@ func TestInspectCookiesFile(t *testing.T) {
 		t.Fatalf("expected invalid format error, got %+v", invalid)
 	}
 }
+
+func TestDiagnoseAuthFailure(t *testing.T) {
+	cases := []struct {
+		name       string
+		logs       []string
+		wantAction string
+		wantHint   string
+	}{
+		{
+			name:       "explicit pixiv oauth",
+			logs:       []string{"[pixiv][error] AuthenticationError: Run 'gallery-dl oauth:pixiv' to get a refresh token"},
+			wantAction: "oauth:pixiv",
+			wantHint:   "pixiv",
+		},
+		{
+			name:       "explicit reddit oauth",
+			logs:       []string{"[reddit][warning] Use 'gallery-dl oauth:reddit' for private feeds"},
+			wantAction: "oauth:reddit",
+			wantHint:   "reddit",
+		},
+		{
+			name:       "chrome dpapi cookie lock",
+			logs:       []string{"ERROR: Could not copy Chrome cookie database", "Failed to decrypt with DPAPI"},
+			wantAction: "settings",
+			wantHint:   "Firefox",
+		},
+		{
+			name:       "youtube login wall",
+			logs:       []string{"ERROR: [youtube] xyz: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies"},
+			wantAction: "settings",
+			wantHint:   "cookies.txt",
+		},
+		{
+			name:       "generic 401 unauthorized",
+			logs:       []string{"[patreon][error] HttpError: '401 Unauthorized'"},
+			wantAction: "settings",
+			wantHint:   "05 SYS",
+		},
+		{
+			name:       "non-auth 404 failure",
+			logs:       []string{"ERROR: HTTP Error 404: Not Found"},
+			wantAction: "",
+			wantHint:   "",
+		},
+	}
+
+	for _, tc := range cases {
+		hint, action := DiagnoseAuthFailure(tc.logs)
+		if action != tc.wantAction {
+			t.Fatalf("%s: expected action=%q, got %q (hint=%q)", tc.name, tc.wantAction, action, hint)
+		}
+		if tc.wantHint != "" && !strings.Contains(hint, tc.wantHint) {
+			t.Fatalf("%s: expected hint to contain %q, got %q", tc.name, tc.wantHint, hint)
+		}
+		if tc.wantAction == "" && hint != "" {
+			t.Fatalf("%s: expected empty hint for non-auth failure, got %q", tc.name, hint)
+		}
+	}
+}

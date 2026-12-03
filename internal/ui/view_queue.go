@@ -134,6 +134,31 @@ func renderQueueView(c *mui.Context, s *model.AppState) {
 							}
 						})
 					}
+					if t.Status == model.TaskFailed && t.AuthHint != "" {
+						mui.Box(c).Height(10)
+						mui.Row(c).FillWidth().Padding(10, 12).Background(ColBlack).Gap(10).AlignItems(mui.Center).Children(func() {
+							mui.Row(c).Padding(4, 8).Background(ColMagenta).Children(func() {
+								mui.Text(c, "AUTH").FontSize(11).Bold().TextColor(ColWhite)
+							})
+							mui.Column(c).Grow(1).Children(func() {
+								mui.Text(c, t.AuthHint).FontSize(12).Bold().TextColor(ColWhiteOff).MaxLines(2).Ellipsis("...")
+							})
+							if strings.HasPrefix(t.AuthAction, "oauth:") {
+								site := strings.TrimPrefix(t.AuthAction, "oauth:")
+								DarkButton(c, "启动 oauth:"+site+" ↗", 34, "打开终端运行 gallery-dl oauth:"+site, func() {
+									if s.Handlers.OnGalleryDLOAuth != nil {
+										s.Handlers.OnGalleryDLOAuth(site)
+									} else if site == "pixiv" && s.Handlers.OnPixivOAuth != nil {
+										s.Handlers.OnPixivOAuth()
+									}
+								})
+							} else if t.AuthAction == "settings" {
+								DarkButton(c, "前往 05 SYS ↗", 34, "跳转到系统配置调整 Cookies 或导出 cookies.txt", func() {
+									s.ActiveView = model.ViewSettings
+								})
+							}
+						})
+					}
 				}, func() {
 					footCol := ColLightMuted
 					if isDone {

@@ -113,6 +113,8 @@ type TaskItem struct {
 	Logs        []string
 	LogFile     string
 	ShowLogs    bool
+	AuthHint    string
+	AuthAction  string
 }
 
 type SyncSource struct {

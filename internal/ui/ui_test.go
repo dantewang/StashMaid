@@ -98,6 +98,16 @@ func TestRenderAllViews(t *testing.T) {
 			ID: "gdl-1", Title: "Pixiv Indeterminate", Engine: model.EngineGalleryDL,
 			Status: model.TaskRunning, HasProgress: false, Speed: "-", ETA: "已用 00:15", Batch: "下载 12 · 跳过 5",
 		},
+		{
+			ID: "fail-oauth", Title: "Pixiv OAuth Needed", Engine: model.EngineGalleryDL,
+			Status: model.TaskFailed, AuthHint: "该站点需要完成 pixiv 授权，请点击右侧按钮启动授权终端", AuthAction: "oauth:pixiv",
+			Speed: "-", ETA: "退出异常", Batch: "失败",
+		},
+		{
+			ID: "fail-cookies", Title: "Cookie Lock Failed", Engine: model.EngineYTDLP,
+			Status: model.TaskFailed, AuthHint: "Windows 下 Chrome / Edge 受应用加密锁保护，建议改用 Firefox 或导出 cookies.txt", AuthAction: "settings",
+			Speed: "-", ETA: "退出异常", Batch: "失败",
+		},
 	}
 	for _, v := range []model.ViewID{
 		model.ViewQueue,
@@ -111,6 +121,11 @@ func TestRenderAllViews(t *testing.T) {
 			s.CookiesSummary = "已加载 3 条 · 覆盖 2 个站点 (youtube.com, x.com)"
 		}
 		tester.Frame()
+		if v == model.ViewQueue {
+			if !tester.HasText("AUTH") || !tester.HasText("启动 oauth:pixiv ↗") || !tester.HasText("前往 05 SYS ↗") {
+				t.Fatalf("expected auth diagnostic strip and recovery buttons in ViewQueue")
+			}
+		}
 		if v == model.ViewSettings {
 			if !tester.HasText("登录与凭据") || !tester.HasText("启动授权终端 ↗") || !tester.HasText("已加载 3 条") {
 				t.Fatalf("expected unified auth card, OAuth launcher button, and cookies summary in ViewSettings")
@@ -272,6 +287,26 @@ func TestSnapshotViews(t *testing.T) {
 	save("snap_02_queue.png")
 	save("snap_02_queue_ux.png")
 
+	s.Tasks = append(s.Tasks,
+		&model.TaskItem{
+			ID: "fail-oauth", Title: "Pixiv · 需终端完成 OAuth 授权",
+			URL: "https://www.pixiv.net/users/998877", Engine: model.EngineGalleryDL,
+			Status: model.TaskFailed, Speed: "-", ETA: "退出异常", Batch: "0 项",
+			AuthHint:   "该站点需要完成 pixiv 授权，请点击右侧按钮启动授权终端",
+			AuthAction: "oauth:pixiv",
+			LogFile:    `C:\Users\dante_local\AppData\Local\Temp\stashmaid-logs\fail-oauth.log`,
+		},
+		&model.TaskItem{
+			ID: "fail-cookie", Title: "YouTube · Chrome Cookie 加密锁报错",
+			URL: "https://www.youtube.com/watch?v=blocked123", Engine: model.EngineYTDLP,
+			Status: model.TaskFailed, Speed: "-", ETA: "退出异常", Batch: "0/1",
+			AuthHint:   "Windows 下 Chrome / Edge 受应用加密锁保护，建议改用 Firefox 或导出 cookies.txt",
+			AuthAction: "settings",
+			LogFile:    `C:\Users\dante_local\AppData\Local\Temp\stashmaid-logs\fail-cookie.log`,
+		},
+	)
+	save("snap_02_queue_auth_diag.png")
+
 	s.ActiveView = model.ViewSync
 	save("snap_03_sync.png")
 
@@ -285,8 +320,11 @@ func TestSnapshotViews(t *testing.T) {
 	s.ActiveView = model.ViewSettings
 	s.Settings.DefaultCookies = "file"
 	s.Settings.DefaultCookiesFile = `D:\Auth\cookies.txt`
+	s.CookiesSummary = "已加载 14 条 · 覆盖 3 个站点 (pixiv.net, x.com, youtube.com)"
 	s.Settings.GalleryDLConfigPath = `D:\Auth\gallery-dl.conf`
+	s.OAuthSite = "pixiv"
 	save("snap_05_settings.png")
+	save("snap_05_settings_auth.png")
 }
 
 func TestSnapshotScrollbars(t *testing.T) {
