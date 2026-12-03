@@ -34,13 +34,30 @@ func configureCancel(cmd *exec.Cmd) {
 	}
 }
 
-// LaunchPixivOAuth opens a visible terminal window running `gallery-dl oauth:pixiv`
-// so the user can complete Pixiv OAuth login directly via gallery-dl's prompt.
-func LaunchPixivOAuth(bin string) error {
+// LaunchGalleryDLOAuth opens a visible terminal window running `gallery-dl oauth:<site>`
+// so the user can complete OAuth login directly via gallery-dl's prompt.
+func LaunchGalleryDLOAuth(bin, site string) error {
 	if bin == "" {
 		bin = "gallery-dl"
 	}
-	return exec.Command("cmd", "/c", "start", "", "cmd", "/k", bin, "oauth:pixiv").Start()
+	site = normalizeOAuthSite(site)
+	return exec.Command("cmd", "/c", "start", "", "cmd", "/k", bin, "oauth:"+site).Start()
+}
+
+// LaunchPixivOAuth opens a visible terminal window running `gallery-dl oauth:pixiv`
+// so the user can complete Pixiv OAuth login directly via gallery-dl's prompt.
+func LaunchPixivOAuth(bin string) error {
+	return LaunchGalleryDLOAuth(bin, "pixiv")
+}
+
+func normalizeOAuthSite(site string) string {
+	s := strings.ToLower(strings.TrimSpace(site))
+	for _, allowed := range GalleryDLOAuthSites {
+		if s == allowed {
+			return s
+		}
+	}
+	return "pixiv"
 }
 
 // OpenFile opens a file (such as a task log) with the OS default handler.

@@ -108,8 +108,14 @@ func TestRenderAllViews(t *testing.T) {
 		s.ActiveView = v
 		if v == model.ViewSettings {
 			s.Settings.DefaultCookies = "file"
+			s.CookiesSummary = "已加载 3 条 · 覆盖 2 个站点 (youtube.com, x.com)"
 		}
 		tester.Frame()
+		if v == model.ViewSettings {
+			if !tester.HasText("登录与凭据") || !tester.HasText("启动授权终端 ↗") || !tester.HasText("已加载 3 条") {
+				t.Fatalf("expected unified auth card, OAuth launcher button, and cookies summary in ViewSettings")
+			}
+		}
 	}
 
 	// Both-engines-missing alert card on 01 Capture

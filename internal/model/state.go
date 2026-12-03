@@ -200,6 +200,7 @@ type Handlers struct {
 	OnSaveSettings   func()
 	OnPresetsChanged func()
 	OnPixivOAuth     func()
+	OnGalleryDLOAuth func(site string)
 	OnCheckPixivAuth func()
 	BuildCLIPreview  func(s *AppState) string
 	BuildPathPreview func(s *AppState) string
@@ -253,6 +254,8 @@ type AppState struct {
 	Binaries         map[string]BinaryInfo
 	BinariesDetected bool
 	PixivAuthOK      bool
+	CookiesSummary   string
+	OAuthSite        string
 	Settings         Settings
 	StatusMsg        string
 
@@ -335,8 +338,9 @@ func NewDefaultState() *AppState {
 		Presets:       presets,
 		SeededPresets: seeded,
 		Tasks:         []*TaskItem{},
-		Syncs:   []*SyncSource{},
-		History: []HistoryEntry{},
+		Syncs:         []*SyncSource{},
+		History:       []HistoryEntry{},
+		OAuthSite:     "pixiv",
 		Binaries: map[string]BinaryInfo{
 			"yt-dlp":     {Name: "yt-dlp", Path: "yt-dlp", Version: "检测中..."},
 			"gallery-dl": {Name: "gallery-dl", Path: "gallery-dl", Version: "检测中..."},

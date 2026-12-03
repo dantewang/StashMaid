@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"stashmaid/internal/model"
 
 	mui "github.com/egoist/mygo/ui"
@@ -84,24 +85,143 @@ func renderSettingsView(c *mui.Context, s *model.AppState) {
 				}
 			})
 
-			// Card 3: Defaults
+			// Card 3: Auth & Credentials
+			NotchCard(c, false, func() {
+				mui.Text(c, "AUTH & CREDENTIALS").FontSize(11).Bold().TextColor(ColLightMuted)
+				mui.Box(c).Height(2)
+				mui.Text(c, "登录与凭据").FontSize(20).Bold().TextColor(ColBlack)
+				mui.Box(c).Height(12)
+
+				mui.Column(c).FillWidth().Gap(6).Children(func() {
+					mui.Text(c, "默认 COOKIES").FontSize(12).Bold().TextColor(ColLightMuted)
+					LightSelect(c, &s.Settings.DefaultCookies, []SelectOption{
+						{Value: "firefox", Label: "Firefox (推荐)"},
+						{Value: "chrome", Label: "Chrome"},
+						{Value: "edge", Label: "Edge"},
+						{Value: "file", Label: "cookies.txt 文件"},
+						{Value: "", Label: "不使用"},
+					}, HeightCtrl, "新建任务的默认 Cookies 来源（Windows 推荐 Firefox 或 cookies.txt）", nil)
+				})
+				mui.Box(c).Height(10)
+
+				if s.Settings.DefaultCookies == "file" {
+					mui.Column(c).FillWidth().Gap(6).Children(func() {
+						mui.Text(c, "COOKIES.TXT 路径").FontSize(12).Bold().TextColor(ColLightMuted)
+						mui.Row(c).FillWidth().Gap(6).AlignItems(mui.Center).Children(func() {
+							mui.Column(c).Grow(1).Children(func() {
+								LightInput(c, &s.Settings.DefaultCookiesFile, "选择或输入 Netscape 格式 cookies.txt 文件路径", HeightCtrl, "--cookies <path>", nil)
+							})
+							LightButton(c, "选择", HeightCtrl, "通过系统对话框选择 cookies.txt 文件", func() {
+								if s.Handlers.OnPickFile != nil {
+									s.Handlers.OnPickFile("选择默认 cookies.txt 文件", s.Settings.DefaultCookiesFile, func(path string) {
+										s.Settings.DefaultCookiesFile = path
+									})
+								}
+							})
+						})
+						sumText := strings.TrimSpace(s.CookiesSummary)
+						if sumText == "" {
+							if strings.TrimSpace(s.Settings.DefaultCookiesFile) == "" {
+								sumText = "未配置 cookies.txt"
+							} else {
+								sumText = "点击“保存配置”以解析并统计 cookies.txt 站点"
+							}
+						}
+						sumCol := ColBlack
+						if strings.HasPrefix(sumText, "无法") || strings.HasPrefix(sumText, "格式无效") || strings.HasPrefix(sumText, "读取失败") {
+							sumCol = ColMagenta
+						}
+						mui.Column(c).FillWidth().Padding(8, 12, 8, 12).Gap(3).Background(ColLightCtrl).Children(func() {
+							mui.Text(c, sumText).FontSize(12).Bold().TextColor(sumCol).MaxLines(2).Ellipsis("...")
+							mui.Text(c, "导出指引：在浏览器安装 \"Get cookies.txt LOCALLY\" 扩展，登录目标网站后导出为 Netscape 格式。").FontSize(11).TextColor(ColLightMuted)
+						})
+					})
+				} else {
+					mui.Text(c, "提示：Windows 下 Chrome / Edge 受应用加密锁限制，若提取失败请改选 Firefox 或导出 cookies.txt。").FontSize(11).TextColor(ColLightMuted)
+				}
+
+				mui.Box(c).Height(10)
+				mui.Column(c).FillWidth().Gap(6).Children(func() {
+					mui.Text(c, "GALLERY-DL 配置文件 (CONFIG.JSON)").FontSize(12).Bold().TextColor(ColLightMuted)
+					mui.Row(c).FillWidth().Gap(6).AlignItems(mui.Center).Children(func() {
+						mui.Column(c).Grow(1).Children(func() {
+							LightInput(c, &s.Settings.GalleryDLConfigPath, "留空使用默认配置（支持 Pixiv OAuth / 多站点凭据）", HeightCtrl, "gallery-dl --config <path>", nil)
+						})
+						LightButton(c, "选择", HeightCtrl, "通过系统对话框选择 gallery-dl 配置文件", func() {
+							if s.Handlers.OnPickFile != nil {
+								s.Handlers.OnPickFile("选择 gallery-dl 配置文件", s.Settings.GalleryDLConfigPath, func(path string) {
+									s.Settings.GalleryDLConfigPath = path
+								})
+							}
+						})
+					})
+				})
+
+				mui.Box(c).Height(10)
+				mui.Column(c).FillWidth().Gap(6).Children(func() {
+					mui.Text(c, "GALLERY-DL OAUTH 终端授权").FontSize(12).Bold().TextColor(ColLightMuted)
+					if s.OAuthSite == "" {
+						s.OAuthSite = "pixiv"
+					}
+					mui.Row(c).FillWidth().Gap(8).AlignItems(mui.Center).Children(func() {
+						mui.Column(c).Grow(1).Children(func() {
+							LightSelect(c, &s.OAuthSite, []SelectOption{
+								{Value: "pixiv", Label: "Pixiv (oauth:pixiv · 必需)"},
+								{Value: "reddit", Label: "Reddit (oauth:reddit)"},
+								{Value: "deviantart", Label: "DeviantArt (oauth:deviantart)"},
+								{Value: "tumblr", Label: "Tumblr (oauth:tumblr)"},
+								{Value: "flickr", Label: "Flickr (oauth:flickr)"},
+								{Value: "smugmug", Label: "SmugMug (oauth:smugmug)"},
+								{Value: "mastodon", Label: "Mastodon (oauth:mastodon)"},
+							}, HeightCtrl, "选择需要通过 gallery-dl OAuth 终端授权的站点", nil)
+						})
+						LightButton(c, "启动授权终端 ↗", HeightCtrl, "打开系统终端运行 gallery-dl oauth:<site>", func() {
+							site := s.OAuthSite
+							if site == "" {
+								site = "pixiv"
+							}
+							if s.Handlers.OnGalleryDLOAuth != nil {
+								s.Handlers.OnGalleryDLOAuth(site)
+							} else if site == "pixiv" && s.Handlers.OnPixivOAuth != nil {
+								s.Handlers.OnPixivOAuth()
+							}
+						})
+						if s.OAuthSite == "pixiv" {
+							authBg := ColLightCtrl
+							authFg := ColLightMuted
+							authTxt := "Pixiv 未授权"
+							if s.PixivAuthOK {
+								authBg = ColLime
+								authFg = ColBlack
+								authTxt = "Pixiv 已授权 ✓"
+							}
+							mui.Row(c).Height(HeightCtrl).PaddingX(12).Center().Background(authBg).Children(func() {
+								mui.Text(c, authTxt).FontSize(12).Bold().TextColor(authFg)
+							})
+							LightButton(c, "检测", HeightCtrl, "重新检测本地 Pixiv OAuth 凭据", func() {
+								if s.Handlers.OnCheckPixivAuth != nil {
+									s.Handlers.OnCheckPixivAuth()
+								}
+							})
+						}
+					})
+				})
+			}, func() {
+				mui.Text(c, "OAuth 凭据由 gallery-dl 本地配置文件托管").FontSize(12).TextColor(ColLightMuted)
+			}, "保存配置 ✓", "持久化当前设置到本机", func() {
+				if s.Handlers.OnSaveSettings != nil {
+					s.Handlers.OnSaveSettings()
+				}
+			})
+
+			// Card 4: Runtime Defaults
 			NotchCard(c, false, func() {
 				mui.Text(c, "RUNTIME DEFAULTS").FontSize(11).Bold().TextColor(ColLightMuted)
-				mui.Box(c).Height(4)
-				mui.Text(c, "全局默认策略").FontSize(22).Bold().TextColor(ColBlack)
-				mui.Box(c).Height(14)
+				mui.Box(c).Height(2)
+				mui.Text(c, "运行默认策略").FontSize(20).Bold().TextColor(ColBlack)
+				mui.Box(c).Height(12)
 
 				mui.Row(c).FillWidth().Gap(12).Children(func() {
-					mui.Column(c).Grow(1).Gap(6).Children(func() {
-						mui.Text(c, "默认 COOKIES").FontSize(12).Bold().TextColor(ColLightMuted)
-						LightSelect(c, &s.Settings.DefaultCookies, []SelectOption{
-							{Value: "firefox", Label: "Firefox (推荐)"},
-							{Value: "chrome", Label: "Chrome"},
-							{Value: "edge", Label: "Edge"},
-							{Value: "file", Label: "cookies.txt 文件"},
-							{Value: "", Label: "不使用"},
-						}, HeightCtrl, "新建任务的默认 Cookies 来源（Windows 推荐 Firefox 或 cookies.txt）", nil)
-					})
 					mui.Column(c).Grow(1).Gap(6).Children(func() {
 						mui.Text(c, "默认代理").FontSize(12).Bold().TextColor(ColLightMuted)
 						LightInput(c, &s.Settings.DefaultProxy, "http://127.0.0.1:7890", HeightCtrl, "留空则直连", nil)
@@ -119,40 +239,6 @@ func renderSettingsView(c *mui.Context, s *model.AppState) {
 							_, _ = fmt.Sscanf(concStr, "%d", &n)
 							if n > 0 {
 								s.Settings.MaxConcurrent = n
-							}
-						})
-					})
-				})
-				mui.Box(c).Height(10)
-				if s.Settings.DefaultCookies == "file" {
-					mui.Column(c).FillWidth().Gap(6).Children(func() {
-						mui.Text(c, "COOKIES.TXT 路径").FontSize(12).Bold().TextColor(ColLightMuted)
-						mui.Row(c).FillWidth().Gap(6).AlignItems(mui.Center).Children(func() {
-							mui.Column(c).Grow(1).Children(func() {
-								LightInput(c, &s.Settings.DefaultCookiesFile, "选择或输入 Netscape 格式 cookies.txt 文件路径", HeightCtrl, "--cookies <path>", nil)
-							})
-							LightButton(c, "选择", HeightCtrl, "通过系统对话框选择 cookies.txt 文件", func() {
-								if s.Handlers.OnPickFile != nil {
-									s.Handlers.OnPickFile("选择默认 cookies.txt 文件", s.Settings.DefaultCookiesFile, func(path string) {
-										s.Settings.DefaultCookiesFile = path
-									})
-								}
-							})
-						})
-					})
-					mui.Box(c).Height(10)
-				}
-				mui.Column(c).FillWidth().Gap(6).Children(func() {
-					mui.Text(c, "GALLERY-DL 配置文件 (CONFIG.JSON)").FontSize(12).Bold().TextColor(ColLightMuted)
-					mui.Row(c).FillWidth().Gap(6).AlignItems(mui.Center).Children(func() {
-						mui.Column(c).Grow(1).Children(func() {
-							LightInput(c, &s.Settings.GalleryDLConfigPath, "留空使用默认配置（支持 Pixiv OAuth / 多站点凭据）", HeightCtrl, "gallery-dl --config <path>", nil)
-						})
-						LightButton(c, "选择", HeightCtrl, "通过系统对话框选择 gallery-dl 配置文件", func() {
-							if s.Handlers.OnPickFile != nil {
-								s.Handlers.OnPickFile("选择 gallery-dl 配置文件", s.Settings.GalleryDLConfigPath, func(path string) {
-									s.Settings.GalleryDLConfigPath = path
-								})
 							}
 						})
 					})

@@ -507,3 +507,58 @@ func TestRunnerWritesFullLogFile(t *testing.T) {
 		t.Fatalf("expected full log file to contain log-line-1..25, got:\n%s", content)
 	}
 }
+
+func TestInspectCookiesFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cookies.txt")
+	body := strings.Join([]string{
+		"# Netscape HTTP Cookie File",
+		"# https://curl.haxx.se/rfc/cookie_spec.html",
+		".youtube.com\tTRUE\t/\tTRUE\t1893456000\tSID\tabc",
+		"www.youtube.com\tFALSE\t/\tTRUE\t1893456000\tPREF\txyz",
+		"#HttpOnly_.x.com\tTRUE\t/\tTRUE\t1893456000\tauth_token\tsecret",
+		".pixiv.net\tTRUE\t/\tTRUE\t1893456000\tPHPSESSID\tpix",
+		"",
+	}, "\n")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sum := InspectCookiesFile(path)
+	if !sum.Valid {
+		t.Fatalf("expected valid cookies summary, got err=%q", sum.Err)
+	}
+	if sum.CookieCount != 4 {
+		t.Fatalf("expected 4 cookies, got %d", sum.CookieCount)
+	}
+	if sum.DomainCount != 4 {
+		t.Fatalf("expected 4 unique domains, got %d (%v)", sum.DomainCount, sum.Domains)
+	}
+	if !sum.HasDomain("https://www.youtube.com/watch?v=123") {
+		t.Fatalf("expected HasDomain to match youtube.com")
+	}
+	if !sum.HasDomain("https://x.com/user/status/1") {
+		t.Fatalf("expected HasDomain to match #HttpOnly_ x.com entry")
+	}
+	if sum.HasDomain("https://bilibili.com/video/BV1") {
+		t.Fatalf("did not expect bilibili.com to match")
+	}
+	formatted := sum.FormatSummary()
+	if !strings.Contains(formatted, "已加载 4 条") || !strings.Contains(formatted, "youtube.com") {
+		t.Fatalf("unexpected formatted summary: %q", formatted)
+	}
+
+	missing := InspectCookiesFile(filepath.Join(dir, "missing.txt"))
+	if missing.Valid || missing.Err == "" {
+		t.Fatalf("expected error for missing file, got %+v", missing)
+	}
+
+	invalidPath := filepath.Join(dir, "bad.txt")
+	if err := os.WriteFile(invalidPath, []byte("not a cookie file\njust text\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	invalid := InspectCookiesFile(invalidPath)
+	if invalid.Valid || invalid.Err == "" {
+		t.Fatalf("expected invalid format error, got %+v", invalid)
+	}
+}

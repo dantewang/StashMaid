@@ -47,6 +47,7 @@ func main() {
 	}
 	refreshCaptureRoute(state, state.Capture.URL, false)
 	refreshSyncCounts(state)
+	refreshCookiesSummary(state)
 
 	var win *mygo.Window
 	var runner *engine.Runner
@@ -193,6 +194,7 @@ func main() {
 						onPicked(picked)
 					}
 					saveCfg()
+					refreshCookiesSummary(state)
 					state.StatusMsg = "文件已选择并保存"
 				})
 			}()
@@ -227,6 +229,7 @@ func main() {
 				state.Capture.Proxy = state.Settings.DefaultProxy
 			}
 			saveCfg()
+			refreshCookiesSummary(state)
 			state.StatusMsg = "配置已保存"
 		},
 		OnPresetsChanged: func() {
@@ -234,18 +237,10 @@ func main() {
 			state.StatusMsg = "预设已保存"
 		},
 		OnPixivOAuth: func() {
-			bin := state.Settings.GalleryDLPath
-			if b, ok := state.Binaries["gallery-dl"]; ok && b.Found && b.Path != "" {
-				bin = b.Path
-			}
-			if strings.TrimSpace(bin) == "" {
-				bin = "gallery-dl"
-			}
-			if err := engine.LaunchPixivOAuth(bin); err != nil {
-				state.StatusMsg = "启动授权终端失败: " + err.Error()
-				return
-			}
-			state.StatusMsg = "已打开 Pixiv 授权终端"
+			launchGalleryDLOAuth(state, "pixiv")
+		},
+		OnGalleryDLOAuth: func(site string) {
+			launchGalleryDLOAuth(state, site)
 		},
 		OnCheckPixivAuth: func() {
 			state.PixivAuthOK = engine.HasPixivAuth(state.Settings.GalleryDLConfigPath)
@@ -376,6 +371,42 @@ func refreshCaptureRoute(state *model.AppState, raw string, autoSelectPreset boo
 	}
 	archPath := engine.ArchiveFilePath(state.Settings.ArchiveDir, state.Capture.ArchiveScope, state.Capture.Engine, res.SourceKey)
 	state.Capture.ArchiveCount = engine.CountArchive(archPath, state.Capture.Engine)
+	if !res.IsPixiv && state.Capture.Cookies == "file" && strings.TrimSpace(raw) != "" {
+		cpath := strings.TrimSpace(state.Capture.CookiesFile)
+		if cpath == "" {
+			cpath = strings.TrimSpace(state.Settings.DefaultCookiesFile)
+		}
+		if cpath == "" {
+			state.StatusMsg = "提示：已选择 cookies.txt 模式但尚未指定文件路径"
+		} else if sum := engine.InspectCookiesFile(cpath); !sum.Valid {
+			state.StatusMsg = "提示：cookies.txt " + sum.Err
+		} else if sum.CookieCount > 0 && !sum.HasDomain(raw) {
+			state.StatusMsg = "提示：当前 cookies.txt 未包含该站点域名（若该站需登录，请重新导出）"
+		}
+	}
+}
+
+func refreshCookiesSummary(state *model.AppState) {
+	sum := engine.InspectCookiesFile(state.Settings.DefaultCookiesFile)
+	state.CookiesSummary = sum.FormatSummary()
+}
+
+func launchGalleryDLOAuth(state *model.AppState, site string) {
+	bin := state.Settings.GalleryDLPath
+	if b, ok := state.Binaries["gallery-dl"]; ok && b.Found && b.Path != "" {
+		bin = b.Path
+	}
+	if strings.TrimSpace(bin) == "" {
+		bin = "gallery-dl"
+	}
+	if strings.TrimSpace(site) == "" {
+		site = "pixiv"
+	}
+	if err := engine.LaunchGalleryDLOAuth(bin, site); err != nil {
+		state.StatusMsg = "启动授权终端失败: " + err.Error()
+		return
+	}
+	state.StatusMsg = "已打开 " + site + " 授权终端"
 }
 
 func refreshSyncCounts(state *model.AppState) {
